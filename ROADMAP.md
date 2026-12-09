@@ -32,26 +32,29 @@ the user's local application data. The layer does not delete it.
 
 ## 2. F11 performance dashboard
 
-The F9 panel (`crates/larp-gpu/src/overlay/perf.rs`) already draws much of this. F11 is unused. The
-dashboard is to be a larger F11 view built on the same sampler and drawing code, not a second system.
+**Built (exe `F68FA31E`), not yet seen in game.** `crates/larp-gpu/src/overlay/dash.rs`, on the F9
+panel's sampler and the overlay's drawing code, in a fourth overlay place (top right). The table
+says what each row is made from. Still to do here: the controls and presets (last rows), and a look
+at it in a real session: that every row moves as it should, what it costs with the game running
+(its last row says), and whether the long frames' causes match what the log says of the same frames.
 
 | Asked for | Today | Plan |
 |---|---|---|
-| Native and generated fps | On F9 | Reuse |
-| 1 % and 0.1 % low | On F9, over the last 60 s, only while the panel is shown | Reuse; keep sampling while hidden only if it costs nothing measurable |
-| Live frame-time graph | On F9 as bars (the last 120 frames) | Reuse |
-| GPU and CPU utilisation | The layer's own busy estimate on F9; Windows' count of card and thread load only in the log every 5 s | Hand the 5 s sample to the panel |
-| CPU thread utilisation | In the log only | Same hand-off: the busiest threads |
-| Video memory, budget, RAM | On F9 (used, target, budget; commit) | Reuse; add working set |
-| Shader cache size and hit rate | Size on disk is measured once per run (`cachelimit::figures`); hits and misses counted, logged only | Show both on the dashboard |
-| Compiled and pending pipelines | On F9 | Reuse |
-| Compile times | Logged per pipeline | Add longest and total this session |
-| Asset streaming activity | Counters exist in diagnostics builds only | Add cheap counters to release builds, then show them |
-| GPU synchronisation delays | Measured each second and then cleared inside `host.rs` | Hand off before clearing |
-| Stutter detection and probable cause | Long frames are coloured on the graph; causes are in the log (pipeline wait, host call, card wait) | Keep the last few long frames with the cause the log already knows. Needs play |
-| Memory leak indicator | Missing | Slope of commit and video memory per minute over the session; shown as a trend, not a verdict |
+| Native and generated fps | **Built**: the shared sampler; the rate shown with frame generation and its ratio to the game's | Needs play |
+| 1 % and 0.1 % low | **Built**: over the last 60 s, while either panel is shown (hidden, nothing is sampled) | Needs play |
+| Live frame-time graph | **Built**: bars of the last 184 frames, long frames in amber; plus the mean change from frame to frame | Needs play |
+| GPU and CPU utilisation | **Built**: the layer's clock (1 s); Windows' count by engine and for other programs (5 s); this process in cores and percent of the PC, and the whole PC (5 s, `GetSystemTimes`) | Needs play |
+| CPU thread utilisation | **Built**: the three busiest threads by name, percent of one core (5 s) | Needs play |
+| Video memory, budget, RAM | **Built**: working set and commit, PC memory free, video memory used / target / budget with a meter | Needs play |
+| Shader cache size and hit rate | **Built**: size on disk and the limit; percent of translated shaders and of pipelines that came from the cache, and how many were new | Needs play |
+| Compiled and pending pipelines | **Built**: compiling now, queued, workers started | Needs play |
+| Compile times | **Built**: mean and longest of a compile, and of a load from the cache, this session | Needs play |
+| Asset streaming activity | **Built**: two new counters in the pager (bytes in, bytes out); the game's streamed pool used / budget; MB copied per frame | Needs play |
+| GPU synchronisation delays | **Built**: ms per frame the submitting thread waited for the card, and each queue for the other | Needs play |
+| Stutter detection and probable cause | **Built**: a frame half again as long as the usual one (and 8 ms longer) is kept for a minute with what moved during it: a draw waited for a pipeline, the card was waited for, a burst of page faults, pipelines compiling, streaming; or "no layer counter moved" | Needs play: compare with the log's lines for the same frames |
+| Memory leak indicator | **Built**: committed memory and video memory noted every 10 s from the start of the run (shown or not); growth per minute over 10 min; 'steady rise' only when 20 to 30 min rose by 5 MB a minute or more with both halves rising | Needs play: a long session to see that travel alone does not trip it |
 | Controls and presets (Balanced, Performance, Ultra Performance, Custom, reset) | The F10 menu has per-setting defaults and the `graphics` levels; no reset-all; switch-type settings only take effect at the next start | A dashboard page of real controls only: each must change something measurable or it is not added. Presets must not lower picture quality without saying so |
-| Lightweight | F9 costs one atomic read per frame when hidden; redraw every 250 ms when shown; its cost when shown is not measured | Measure the shown cost with the card-time report before adding rows |
+| Lightweight | **Built**: hidden, one note of memory every 10 s; shown, about a dozen atomic reads a frame and a redraw twice a second. Its drawing takes 0.49 ms per redraw in an optimized build at a 1080-line scale (432 x 887 pixels; it was 1.35 ms before each glyph's pixel cover was kept, which also speeds the F9 panel and the F10 menu, with pixels unchanged at 34 sizes). | Needs play: the dashboard's last row gives its cost in game |
 
 Drawing limits today: text, bars, stacked meters and rules. No line graphs; a line graph would need
 a new primitive.

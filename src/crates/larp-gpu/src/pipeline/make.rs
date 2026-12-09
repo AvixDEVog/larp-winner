@@ -505,6 +505,25 @@ fn feeds_always() -> bool {
 
 /// Title threads waiting in [`wait_for`] now.
 static IN_WAIT: AtomicU64 = AtomicU64::new(0);
+/// LARP Winner: waits of title threads for a pipeline begun since the
+/// start, of every kind: however long ([`wait_for`]), within the frame's
+/// budget ([`wait`]), past it ([`wait_lasting`]) and within the frame's
+/// grace ([`popin::grace_wait`]); counted where the thread is about to
+/// stand, not where a wait was asked for and its time was spent already.
+/// The dashboard's "draws that waited", and its cause of a long frame.
+static WAITS: AtomicU64 = AtomicU64::new(0);
+
+/// A title thread is about to wait for a pipeline ([`WAITS`]).
+pub(in crate::pipeline) fn note_wait() {
+    WAITS.fetch_add(1, Ordering::Relaxed);
+}
+
+/// For the dashboard (`crate::overlay::dash`), since the start: waits of
+/// title threads for a pipeline ([`WAITS`]), draws left out while their
+/// pipeline was made ([`SKIPPED`]), and the workers started ([`WORKERS`]).
+pub(crate) fn dash_counts() -> [u64; 3] {
+    [WAITS.load(Ordering::Relaxed), SKIPPED.load(Ordering::Relaxed), WORKERS.load(Ordering::Relaxed)]
+}
 
 /// A stretch of time in which title threads waited for pipelines
 /// ([`wait_for`]), from the first wait to the last one's end with less
@@ -554,6 +573,7 @@ static SHORT: [AtomicU64; 2] = [const { AtomicU64::new(0) }; 2];
 fn wait_for(p: &Arc<Pending>, frame: u64, urgent: bool) {
     let _zone = larp_tracy::zone!("pipeline: wait until made");
     feeder();
+    note_wait();
     if IN_WAIT.fetch_add(1, Ordering::Relaxed) == 0 {
         let mut episode = EPISODE.lock().unwrap_or_else(|e| e.into_inner());
         match episode.as_mut() {
@@ -864,6 +884,7 @@ fn wait_lasting(p: &Arc<Pending>, frame: u64) {
     if left.is_zero() {
         return;
     }
+    note_wait();
     let started = Instant::now();
     if !p.computes() && claim(p) {
         make_here(p);
@@ -1322,6 +1343,7 @@ fn wait(p: &Pending, frame: u64) {
     if left.is_zero() {
         return;
     }
+    note_wait();
     let started = Instant::now();
     // (A graphics pipeline takes a driver well under the budget mostly;
     // one made here can take longer, and the frame's budget is spent then.)

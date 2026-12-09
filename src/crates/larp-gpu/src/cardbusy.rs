@@ -50,6 +50,95 @@ struct Sums {
     most: Option<(u32, f64)>,
 }
 
+/// LARP Winner: the last look, kept for the dashboard
+/// (`crate::overlay::dash`): when it was made; this process's use of the
+/// card by engine kind and the other programs' in all, in percent, by the
+/// system's count (none where the system has no such counters); this
+/// process's threads together in percent of one core, and the busiest of
+/// them (percent of one core, what the thread is), when the threads could
+/// be listed; and the PC's processors' busy share.
+#[derive(Debug, Clone)]
+pub(crate) struct Load {
+    pub(crate) at: std::time::Instant,
+    pub(crate) card: Option<(Vec<(String, f64)>, f64)>,
+    pub(crate) process: Option<f64>,
+    pub(crate) threads: Vec<(f64, String)>,
+    pub(crate) pc: Option<f64>,
+}
+
+static LOAD: std::sync::Mutex<Option<Load>> = std::sync::Mutex::new(None);
+
+/// The last look ([`Load`]); none before the first, or with the thread off.
+pub(crate) fn load() -> Option<Load> {
+    LOAD.lock().unwrap_or_else(|e| e.into_inner()).clone()
+}
+
+/// The busy share in percent between two readings of the system's times,
+/// each (idle, kernel and user together) in 100 ns units over all
+/// processors; the kernel's time holds the idle time. None if no time
+/// passed or a reading went backwards.
+fn busy_share(was: (u64, u64), now: (u64, u64)) -> Option<f64> {
+    let idle = now.0.checked_sub(was.0)?;
+    let total = now.1.checked_sub(was.1)?;
+    (total > 0).then(|| (100.0 * (1.0 - idle as f64 / total as f64)).clamp(0.0, 100.0))
+}
+
+/// The PC's processors' busy share in percent since the look before
+/// (`before`: the times read then); none at the first look.
+fn pc_busy(before: &mut Option<(u64, u64)>) -> Option<f64> {
+    use windows_sys::Win32::Foundation::FILETIME;
+    use windows_sys::Win32::System::Threading::GetSystemTimes;
+    let zero = FILETIME { dwLowDateTime: 0, dwHighDateTime: 0 };
+    let (mut idle, mut kernel, mut user) = (zero, zero, zero);
+    // SAFETY: a plain call that fills three structures of ours.
+    if unsafe { GetSystemTimes(&mut idle, &mut kernel, &mut user) } == 0 {
+        return None;
+    }
+    let units = |t: FILETIME| u64::from(t.dwHighDateTime) << 32 | u64::from(t.dwLowDateTime);
+    let now = (units(idle), units(kernel) + units(user));
+    busy_share(before.replace(now)?, now)
+}
+
+/// The threads' look: this process's threads together in percent of one
+/// core since the look before, and the busiest as (id, base priority,
+/// percent, what the thread is); none where the threads cannot be listed.
+/// `before` and `at` are the look before, and are made this one.
+#[allow(clippy::type_complexity)]
+fn threads_look(
+    before: &mut BTreeMap<u32, u64>,
+    at: &mut std::time::Instant,
+) -> Option<(f64, Vec<(u32, i32, f64, String)>)> {
+    let list = crate::stallstacks::thread_times()?;
+    let (top, all) = busiest(before, &list, at.elapsed().as_secs_f64());
+    *at = std::time::Instant::now();
+    *before = list.iter().map(|&(id, time, _)| (id, time)).collect();
+    let labelled =
+        top.iter().map(|&(id, priority, percent)| (id, priority, percent, crate::stallstacks::thread_label(id))).collect();
+    Some((all, labelled))
+}
+
+/// Where the system has no counters of the card: the looks at the
+/// processors alone, for the dashboard ([`Load`] with no card figures).
+fn watch_processors(every: Duration, most: u64) {
+    let mut threads_before: BTreeMap<u32, u64> = BTreeMap::new();
+    let mut threads_at = std::time::Instant::now();
+    let _ = threads_look(&mut threads_before, &mut threads_at);
+    let mut pc_before = None;
+    let _ = pc_busy(&mut pc_before);
+    for _ in 0..most {
+        std::thread::sleep(every);
+        let threads = threads_look(&mut threads_before, &mut threads_at);
+        let load = Load {
+            at: std::time::Instant::now(),
+            card: None,
+            process: threads.as_ref().map(|t| t.0),
+            threads: threads.map_or(Vec::new(), |t| t.1.into_iter().map(|(_, _, percent, label)| (percent, label)).collect()),
+            pc: pc_busy(&mut pc_before),
+        };
+        *LOAD.lock().unwrap_or_else(|e| e.into_inner()) = Some(load);
+    }
+}
+
 /// Threads shown in a line, and the least share of a core worth showing.
 const THREADS_SHOWN: usize = 6;
 const THREAD_LEAST: f64 = 10.0;
@@ -112,11 +201,13 @@ fn watch(every: Duration, most: u64) -> u64 {
         let mut query = std::mem::zeroed();
         if PdhOpenQueryW(std::ptr::null(), 0, &mut query) as u32 != 0 {
             tracing::debug!("card busy: the system's counters could not be opened");
+            watch_processors(every, most);
             return 0;
         }
         let mut counter = std::mem::zeroed();
         if PdhAddEnglishCounterW(query, path.as_ptr(), 0, &mut counter) as u32 != 0 {
             tracing::debug!("card busy: the system has no GPU Engine counters");
+            watch_processors(every, most);
             return 0;
         }
         let _ = PdhCollectQueryData(query);
@@ -131,6 +222,8 @@ fn watch(every: Duration, most: u64) -> u64 {
         threads_before = list.iter().map(|&(id, time, _)| (id, time)).collect();
     }
     let mut looks = 0;
+    let mut pc_before = None;
+    let _ = pc_busy(&mut pc_before);
     for _ in 0..most {
         std::thread::sleep(every);
         // SAFETY: as above; the buffer is as large as the first call asked
@@ -165,6 +258,13 @@ fn watch(every: Duration, most: u64) -> u64 {
             }
             sums(own, named.iter().map(|(n, v)| (n.as_str(), *v)))
         };
+        let mut load = Load {
+            at: std::time::Instant::now(),
+            card: Some((s.ours.iter().map(|(k, v)| (k.clone(), *v)).collect(), s.others)),
+            process: None,
+            threads: Vec::new(),
+            pc: pc_busy(&mut pc_before),
+        };
         let ours = s.ours.iter().map(|(k, v)| format!("{k} {v:.0} %")).collect::<Vec<_>>().join(", ");
         let most = s.most.map_or(String::new(), |(pid, v)| format!(" (most: process {pid}, {v:.0} %)"));
         tracing::info!(
@@ -173,23 +273,20 @@ fn watch(every: Duration, most: u64) -> u64 {
             s.others,
             most
         );
-        if let Some(list) = crate::stallstacks::thread_times() {
-            let seconds = threads_at.elapsed().as_secs_f64();
-            let (top, all) = busiest(&threads_before, &list, seconds);
-            threads_at = std::time::Instant::now();
-            threads_before = list.iter().map(|&(id, time, _)| (id, time)).collect();
-            let text = top
+        if let Some((all, labelled)) = threads_look(&mut threads_before, &mut threads_at) {
+            let text = labelled
                 .iter()
-                .map(|&(id, priority, percent)| {
-                    format!("{percent:.0} % thread {id} (priority {priority}, {})", crate::stallstacks::thread_label(id))
-                })
+                .map(|(id, priority, percent, label)| format!("{percent:.0} % thread {id} (priority {priority}, {label})"))
                 .collect::<Vec<_>>()
                 .join("; ");
+            load.process = Some(all);
+            load.threads = labelled.into_iter().map(|(_, _, percent, label)| (percent, label)).collect();
             tracing::info!(
                 "processor busy, the system's count over the last 5 s, in percent of one core: all threads {all:.0} %; most: {}",
                 if text.is_empty() { "none over 10 %".to_string() } else { text }
             );
         }
+        *LOAD.lock().unwrap_or_else(|e| e.into_inner()) = Some(load);
         looks += 1;
     }
     looks

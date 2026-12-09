@@ -1141,8 +1141,15 @@ fn worked() -> u64 {
 /// The thread that holds the submission lock stood waiting for the card
 /// from `since` until now ([`CARD_CLOCK_US`]).
 fn stood(since: std::time::Instant) {
-    CARD_CLOCK_US[2].fetch_add(since.elapsed().as_micros() as u64, Ordering::Relaxed);
+    let us = since.elapsed().as_micros() as u64;
+    CARD_CLOCK_US[2].fetch_add(us, Ordering::Relaxed);
+    CARD_STOOD_US.fetch_add(us, Ordering::Relaxed);
 }
+
+/// LARP Winner: [`stood`]'s microseconds since the start. The frame line
+/// takes [`CARD_CLOCK_US`] each second; the dashboard asks what one frame
+/// stood, across that taking, of a count that only rises.
+static CARD_STOOD_US: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
 /// What [`CARD_CLOCK_US`] is measured with.
 struct CardClock {
@@ -1372,7 +1379,14 @@ fn card_clock_line(frames: f64, ms: f64) -> f64 {
          the other queue: the graphics queue {graphics:.1} ms, the compute queue {compute:.1} ms",
         busy
     );
+    crate::overlay::dash::card_waits([stood, graphics, compute]);
     busy
+}
+
+/// LARP Winner, for the dashboard: the microseconds the submitting thread
+/// stood waiting for the card since the start ([`CARD_STOOD_US`]).
+pub(crate) fn card_stood_us() -> u64 {
+    CARD_STOOD_US.load(Ordering::Relaxed)
 }
 
 /// Of the preparing: title memory copies (microseconds, bytes), since the
@@ -1429,6 +1443,23 @@ pub(crate) fn private_bytes() -> u64 {
     // SAFETY: our own process and a sized structure.
     unsafe { K32GetProcessMemoryInfo(GetCurrentProcess(), &mut c, c.cb) };
     c.PagefileUsage as u64
+}
+
+/// LARP Winner, for the dashboard: the process's committed private memory,
+/// its working set (what of it is in the PC's memory) and its page faults
+/// since the start, from the short form of the counters as
+/// [`private_bytes`] reads it: three counters, no walk of the working set
+/// (the long form's private working set costs one).
+pub(crate) fn memory_counters() -> [u64; 3] {
+    use windows_sys::Win32::System::ProcessStatus::{K32GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS};
+    use windows_sys::Win32::System::Threading::GetCurrentProcess;
+    let mut c = PROCESS_MEMORY_COUNTERS {
+        cb: size_of::<PROCESS_MEMORY_COUNTERS>() as u32,
+        ..Default::default()
+    };
+    // SAFETY: our own process and a sized structure.
+    unsafe { K32GetProcessMemoryInfo(GetCurrentProcess(), &mut c, c.cb) };
+    [c.PagefileUsage as u64, c.WorkingSetSize as u64, u64::from(c.PageFaultCount)]
 }
 
 /// The process's private memory that is in the PC's physical memory (the
@@ -1613,11 +1644,20 @@ fn vkd3d_reports_faults() -> Option<String> {
         .then_some(config)
 }
 
+/// [`host`]'s device, once it was asked for.
+static MADE_HOST: OnceLock<Option<Host>> = OnceLock::new();
+
+/// LARP Winner: the host GPU if it was created already, for what only
+/// looks at it (the overlay's panels): asking never creates the device,
+/// which sets up the driver's profile and the frame generation on the way.
+pub(crate) fn host_if_made() -> Option<&'static Host> {
+    MADE_HOST.get()?.as_ref()
+}
+
 /// The host GPU, created on first use; `None` without one (a run then
 /// behaves as before: nothing executes).
 pub(crate) fn host() -> Option<&'static Host> {
-    static HOST: OnceLock<Option<Host>> = OnceLock::new();
-    HOST.get_or_init(|| match create() {
+    MADE_HOST.get_or_init(|| match create() {
         Ok(host) => Some(host),
         Err(e) => {
             tracing::error!(error = %e, "host device: no D3D12 device; command lists will not run");

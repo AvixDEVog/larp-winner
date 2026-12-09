@@ -47,6 +47,14 @@ The working source repository's first commit is GIMZZY V4.0.4 as shipped. There,
 | **The game's own value of every known setting** is logged at the first apply | in the exe | `crates/larp-hle/src/settings.rs` |
 | **Version line** in the log | in the exe | `apps/larp/src/main.rs` |
 
+- **F11 performance dashboard** (`LARP_DASHBOARD=1` shows it from the start; off: hidden until F11).
+  Files: `crates/larp-gpu/src/overlay/dash.rs` (new), the shared sampler in `overlay/perf.rs`, the
+  fourth overlay place in `overlay.rs`, the key in `crates/larp-hle/src/modules/gameinput.rs`, and
+  small hand-offs of counters in `cardbusy.rs`, `host.rs` (`host_if_made`, `memory_counters`,
+  `card_stood_us`), `pager.rs` (`moved`), `pipeline.rs`, `pipeline/make.rs` (`dash_counts`),
+  `pipeline/blobs.rs` (`creation_times`). Every figure is a measurement; see the module's first
+  comment for where each comes from and how a long frame's probable cause is said.
+
 ### Processor-side fixes
 
 | Feature | Files |
@@ -72,7 +80,7 @@ The working source repository's first commit is GIMZZY V4.0.4 as shipped. There,
 
 ## Changed files (check these before bringing in outside code)
 
-New files: `crates/larp-gpu/src/cachelimit.rs`, `crates/larp-gpu/src/cardbusy.rs`, `crates/larp-gpu/src/pipeline/fill.rs`,
+New files: `crates/larp-gpu/src/overlay/dash.rs`, `crates/larp-gpu/src/cachelimit.rs`, `crates/larp-gpu/src/cardbusy.rs`, `crates/larp-gpu/src/pipeline/fill.rs`,
 `crates/larp-gpu/src/pipeline/make/popin.rs`, `crates/larp-hle/src/modules/dstorage/patch.rs`.
 
 Changed files, by how much was changed (lines added, ignoring line endings):

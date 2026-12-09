@@ -674,6 +674,7 @@ impl State {
         }
         add(COMMITS, 1);
         COMMITTED.fetch_add(len as u64, Relaxed);
+        MOVED[0].fetch_add(len as u64, Relaxed);
         true
     }
 
@@ -701,6 +702,7 @@ impl State {
         }
         add(DECOMMITS, 1);
         COMMITTED.fetch_sub(len as u64, Relaxed);
+        MOVED[1].fetch_add(len as u64, Relaxed);
     }
 
     /// A block that holds `bytes`, handed out as `kind`: it counts `bytes`
@@ -1119,6 +1121,15 @@ static FRAME: [AtomicU64; COUNTS] = [const { AtomicU64::new(0) }; COUNTS];
 static BREACHES: AtomicU64 = AtomicU64::new(0);
 /// Bytes of the arena committed now.
 static COMMITTED: AtomicU64 = AtomicU64::new(0);
+/// LARP Winner: bytes of the arena committed for a hand-out and decommitted
+/// at a give-back since the start: what streaming brought in and let go
+/// (the dashboard's streaming rates, `crate::overlay::dash`).
+static MOVED: [AtomicU64; 2] = [const { AtomicU64::new(0) }; 2];
+
+/// [`MOVED`] now: bytes in, bytes out.
+pub(crate) fn moved() -> [u64; 2] {
+    [MOVED[0].load(Relaxed), MOVED[1].load(Relaxed)]
+}
 
 /// For `crate::ramacct` (`LARP_RAM_ACCOUNT`): the arena's start and length,
 /// its bytes committed now, and the title's used and budget counters (read

@@ -6,6 +6,31 @@ below says how far the evidence goes: **played** (seen in real sessions on the b
 
 ## Unreleased (branch `dev`)
 
+- **F11 performance dashboard** (top right; `LARP_DASHBOARD=1` shows it from the start). Frames
+  (game rate, rate shown with frame generation, frame-time graph, 1 % and 0.1 % lows, longest frame,
+  frame-to-frame change), GPU (the layer's clock, Windows' count per engine and for other programs,
+  waits for the card), CPU (this process, the whole PC, the three busiest threads), memory (RAM in
+  use and committed, PC memory free, video memory against target and budget, growth per minute and
+  a leak check), shaders (cache size on disk and limit, share of translated shaders and pipelines
+  that came from the cache, compiling now and queued, compile and load times, draws that waited or
+  were left out), streaming (the game's streamed pool, MB per second in and out, MB copied per
+  frame), long frames of the last minute with a probable cause each, and the dashboard's own cost.
+  Every figure is a measurement; a figure that cannot be measured shows "-". Checked: unit (20
+  new tests, among them the whole show/hide path run without the game, and the layout drawn to an image
+  by the game's own drawing code with sample, empty and extreme inputs). Its drawing takes 0.49 ms per redraw in an optimized build at a 1080-line scale (432 x 887 pixels; it was 1.35 ms before each glyph's pixel cover was kept, which also speeds the F9 panel and the F10 menu, with pixels unchanged at 34 sizes). **Not yet seen
+  in game.**
+- **The F9 panel shares its frame sampler with the dashboard.** Its 1 % and 0.1 % lows are worked
+  out by parting off the slowest hundredth instead of sorting the whole minute (same result, tested
+  against the old way on 12 lengths of minute); switching it between whole and compact no longer
+  restarts its minute. Checked: unit.
+- The panels never create the graphics device themselves (they look at it only once the game has).
+- An independent review of the change found no crash, deadlock or F9 regression and seven
+  measurement defects, all fixed before the build: the card-wait cause was under-counted on the
+  frame after each second's line; draws that waited within the frame's budget or grace were not
+  counted; streaming showed 0.0 where there is no streamed memory; the growth row's label and span;
+  the cache size now says it is from 5 minutes in; the CPU rows no longer need Windows' GPU counters;
+  one test depended on the system's timer.
+- Not built yet: the dashboard's controls and presets (see `ROADMAP.md`).
 - **The cache folder's size is measured** once per run, five minutes in, on a low-priority thread,
   and logged (`disk cache: its size`). On the build PC: 14.8 GB in all, 60,411 translated shaders
   in 3.0 GB and 122,528 pipeline blobs in 8.3 GB, measured in 2.2 s. Checked: unit, and a read-only

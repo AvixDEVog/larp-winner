@@ -687,6 +687,18 @@ pub(crate) fn host_counts() -> [u64; 4] {
     [blobs::MADE.load(Relaxed), blobs::LOADED.load(Relaxed), make::making_now(), make::waiting()]
 }
 
+/// LARP Winner, for the dashboard (`crate::overlay::dash`), since the
+/// start: waits of title threads for a pipeline, draws left out while
+/// theirs was made, and the workers started.
+pub(crate) fn dash_counts() -> [u64; 3] {
+    make::dash_counts()
+}
+
+/// For the dashboard: [`blobs::creation_times`].
+pub(crate) fn creation_times() -> [[u64; 3]; 2] {
+    blobs::creation_times()
+}
+
 /// Draws and dispatches dropped since the last [`take_drops`], by reason
 /// (diagnostics).
 #[cfg(feature = "diagnostics")]

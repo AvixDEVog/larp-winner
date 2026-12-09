@@ -287,6 +287,20 @@ fn perf_key(mut keys: Vec<KeyState>) -> Vec<KeyState> {
     keys
 }
 
+/// LARP Winner: the performance dashboard's key, F11
+/// (`larp_gpu::overlay::perf::toggle_dashboard`): each press shows or hides
+/// it. The title is not given the key.
+fn dash_key(mut keys: Vec<KeyState>) -> Vec<KeyState> {
+    const F11: u8 = 0x7A;
+    static HELD: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    let held = keys.iter().any(|k| k.virtual_key == F11);
+    if HELD.swap(held, Ordering::Relaxed) != held && held {
+        larp_gpu::overlay::perf::toggle_dashboard();
+    }
+    keys.retain(|k| k.virtual_key != F11);
+    keys
+}
+
 /// Diagnostics: F7 captures the next frame with its targets
 /// (`larp_gpu::capture::key`); F8, while the pass recorder is on
 /// (`larp_gpu::passrec`), starts or stops its continuous recording. The
@@ -684,7 +698,7 @@ impl Hub {
         let keys = record_keys(keys);
         let host_pad = merged(&pads);
         padcursor::poll(&host_pad);
-        let (mut pad, keys) = held_at_menu(menu_input(host_pad, perf_key(keys)));
+        let (mut pad, keys) = held_at_menu(menu_input(host_pad, dash_key(perf_key(keys))));
         crate::benchfly::pad_hold(&mut pad.buttons, &mut pad.left_y, A); // LARP_DRIVE_BENCH's presses (off: one load)
         let events = self.state().poll(&self.devices, pad, keys);
         stats::polled();

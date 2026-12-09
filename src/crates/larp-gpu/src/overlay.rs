@@ -1,8 +1,9 @@
 //! Panels of text the layer draws over the frame it presents: the settings
 //! menu (`larp_hle::settings`) in the middle, the performance panel
-//! ([`perf`]) in the top left corner, and the pipelines' progress
-//! (`crate::pipeline`) in the middle of the top, each shown and hidden on
-//! its own.
+//! ([`perf`]) in the top left corner, the pipelines' progress
+//! (`crate::pipeline`) in the middle of the top, and LARP Winner's
+//! performance dashboard ([`dash`]) in the top right corner, each shown and
+//! hidden on its own.
 //! Drawn on the host side, at the output size, after the title's frame is
 //! copied into the swap chain's buffer.
 //!
@@ -14,6 +15,7 @@
 //! shown, the present reads one flag and nothing else is done; nothing runs
 //! on the recording threads.
 
+pub(crate) mod dash;
 mod font;
 pub mod perf;
 mod picture;
@@ -94,15 +96,17 @@ pub struct Panel {
 
 /// A place a panel is drawn at, each with a panel of its own: the middle
 /// of the output (the menu's, [`show`]), its top left corner
-/// ([`show_in_corner`]) and the middle of its top ([`show_at_top`]).
+/// ([`show_in_corner`]), the middle of its top ([`show_at_top`]) and its
+/// top right corner (LARP Winner's dashboard, [`show_at_right`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Place {
     Middle = 0,
     Corner = 1,
     Top = 2,
+    Right = 3,
 }
 
-const PLACES: [Place; 3] = [Place::Middle, Place::Corner, Place::Top];
+const PLACES: [Place; 4] = [Place::Middle, Place::Corner, Place::Top, Place::Right];
 
 /// A place's panel: whether it shows, and the panel with its number (one
 /// more at each show, over all places).
@@ -111,7 +115,7 @@ struct Slot {
     panel: Mutex<Option<(u64, Panel)>>,
 }
 
-static SLOTS: [Slot; 3] = [const { Slot { shown: AtomicBool::new(false), panel: Mutex::new(None) } }; 3];
+static SLOTS: [Slot; 4] = [const { Slot { shown: AtomicBool::new(false), panel: Mutex::new(None) } }; 4];
 /// Whether any panel shows: the one thing the present reads while none does.
 static SHOWN: AtomicBool = AtomicBool::new(false);
 /// Held while a place's flag and [`SHOWN`] change together, so that one
@@ -165,6 +169,39 @@ pub(crate) fn show_at_top(panel: Panel) {
 /// Shows no panel at the top from the next present on.
 pub(crate) fn hide_top() {
     take_away(Place::Top);
+}
+
+/// LARP Winner: shows `panel` in the top right corner from the next present
+/// on, in place of the one shown there.
+pub(crate) fn show_at_right(panel: Panel) {
+    put(Place::Right, panel);
+}
+
+/// Shows no panel in the top right corner from the next present on.
+pub(crate) fn hide_right() {
+    take_away(Place::Right);
+}
+
+/// LARP Winner: the look the top right corner's panel is drawn with in an
+/// output `width` x `height`: the corner's at `scale`, or at the next
+/// eighth below it at which the panel fits with `inset` pixels (before
+/// scaling) around it, down to a half; none if it does not fit at a half.
+/// The dashboard is tall: at a small output or a large text scale it is
+/// drawn smaller rather than not at all.
+fn right_look(panel: &Panel, scale: f32, inset: u32, width: u32, height: u32) -> Option<Look> {
+    const LEAST: f32 = 0.5;
+    let mut scale = scale.max(LEAST);
+    loop {
+        let look = Look::corner(scale);
+        let (w, h) = size(panel, &look);
+        if look.px(w + 2 * inset) <= width && look.px(h + 2 * inset) <= height {
+            return Some(look);
+        }
+        if scale <= LEAST {
+            return None;
+        }
+        scale = (scale - 0.125).max(LEAST);
+    }
 }
 
 /// Whether a panel is to be drawn.
@@ -338,6 +375,126 @@ pub(crate) struct Picture {
     pub(crate) pixels: Vec<[u8; 3]>,
 }
 
+/// LARP Winner: what a glyph covers of the picture's pixels at one size:
+/// for each pixel of its cell, rows top to bottom, the share of the pixel
+/// that set pixels of the smoothed glyph ([`font::glyph`]) cover, 0 to 1,
+/// when one pixel of the glyph is `k` of the picture's. It does not depend
+/// on where the glyph stands, so it is kept by character and size
+/// ([`MASKS`]). Past its `width` or `height` the cover is 0.
+struct Mask {
+    width: u32,
+    height: u32,
+    cover: Vec<f32>,
+}
+
+impl Mask {
+    fn of(c: char, k: f32) -> Mask {
+        let glyph = font::glyph(c);
+        // A pixel that begins at or past the glyph's far edge covers none.
+        let past = |pixels: usize| (pixels as f32 * k).ceil().max(0.0) as u32 + 1;
+        let (width, height) = (past(glyph[0].len()), past(glyph.len()));
+        let mut cover = Vec::with_capacity((width * height) as usize);
+        for y in 0..height {
+            let (v0, v1) = (y as f32 / k, (y + 1) as f32 / k);
+            for x in 0..width {
+                let (u0, u1) = (x as f32 / k, (x + 1) as f32 / k);
+                cover.push(Mask::cover_at(&glyph, u0, u1, v0, v1));
+            }
+        }
+        Mask { width, height, cover }
+    }
+
+    /// The share of the picture's pixel that spans `u0..u1` by `v0..v1`
+    /// of the glyph's pixels which its set pixels cover.
+    fn cover_at(glyph: &[[bool; 2 * font::WIDTH]; 2 * font::HEIGHT], u0: f32, u1: f32, v0: f32, v1: f32) -> f32 {
+        let mut cover = 0.0f32;
+        for gy in (v0 as usize)..glyph.len().min(v1.ceil() as usize) {
+            let tall = v1.min(gy as f32 + 1.0) - v0.max(gy as f32);
+            for gx in (u0 as usize)..glyph[gy].len().min(u1.ceil() as usize) {
+                if glyph[gy][gx] {
+                    cover += tall * (u1.min(gx as f32 + 1.0) - u0.max(gx as f32));
+                }
+            }
+        }
+        (cover / ((u1 - u0) * (v1 - v0))).clamp(0.0, 1.0)
+    }
+}
+
+/// The masks made so far, by character and the bits of the size. A run
+/// draws at a few sizes (the output's, the monitor's text scale); past
+/// [`MASKS_MOST`] they are let go and made again as asked for.
+static MASKS: Mutex<std::collections::BTreeMap<(char, u32), Mask>> = Mutex::new(std::collections::BTreeMap::new());
+const MASKS_MOST: usize = 2048;
+
+#[cfg(test)]
+mod mask_tests {
+    use super::*;
+
+    thread_local! {
+        /// Set, [`raster`] works out each pixel's cover where it stands.
+        pub(super) static EACH_PIXEL: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    }
+
+    #[test]
+    fn at_its_own_size_a_mask_is_the_glyph() {
+        for c in ['A', 'g', '%', '0', '|', '~'] {
+            let (glyph, mask) = (font::glyph(c), Mask::of(c, 1.0));
+            assert_eq!((mask.width, mask.height), (11, 19));
+            for y in 0..mask.height as usize {
+                for x in 0..mask.width as usize {
+                    let set = glyph.get(y).and_then(|row| row.get(x)).copied().unwrap_or(false);
+                    assert_eq!(mask.cover[y * mask.width as usize + x], if set { 1.0 } else { 0.0 }, "{c} at {x},{y}");
+                }
+            }
+            // At twice the size each of the glyph's pixels is four.
+            let twice = Mask::of(c, 2.0);
+            for y in 0..36usize {
+                for x in 0..20usize {
+                    let set = glyph[y / 2][x / 2];
+                    assert_eq!(twice.cover[y * twice.width as usize + x], if set { 1.0 } else { 0.0 }, "{c} at {x},{y}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn kept_masks_draw_the_same_pixels_as_working_each_out() {
+        // Every character the font has, small and as a head's large first
+        // span, in a panel with each kind of row; at every scale a panel
+        // is drawn at, with and without the menu's spacing.
+        let all: String = (0x20u8..0x7F).map(char::from).collect();
+        let (first, second) = all.split_at(46);
+        let text = |text: &str, tone: Tone| Span { column: 0, text: text.to_string(), tone };
+        let panel = Panel {
+            columns: 50,
+            rows: vec![
+                Row { band: Band::Title, spans: vec![text("Title", Tone::Heading)] },
+                Row { band: Band::Plain, spans: vec![text(first, Tone::Text)] },
+                Row { band: Band::Selected, spans: vec![text(second, Tone::Value)] },
+                Row { band: Band::Rule, spans: Vec::new() },
+                Row { band: Band::Head, spans: vec![text("0123456789", Tone::Heading), text("          Wg%@#", Tone::Dim)] },
+                Row { band: Band::Head, spans: vec![text("AaBbGgQqYy{}[]|", Tone::Rgb([40, 200, 90])), Span { column: 47, text: "edge".to_string(), tone: Tone::Fixed }] },
+                Row { band: Band::Bars(vec![(255, Tone::Value), (40, Tone::Fixed)]), spans: Vec::new() },
+                Row { band: Band::Meter { parts: vec![(30_000, [1, 2, 3])], mark: Some(9), thick: 4 }, spans: Vec::new() },
+                Row { band: Band::Plain, spans: vec![Span { column: 44, text: "past the edge".to_string(), tone: Tone::Now }] },
+            ],
+        };
+        let mut looks: Vec<Look> = (4..=32).map(|eighths| Look::corner(eighths as f32 / 8.0)).collect();
+        looks.extend([Look::menu(1), Look::menu(2), Look::menu(3), Look::corner(0.9), Look::corner(1.3333)]);
+        for look in looks {
+            let kept = raster(&panel, look);
+            EACH_PIXEL.with(|each| each.set(true));
+            let each = raster(&panel, look);
+            EACH_PIXEL.with(|each| each.set(false));
+            assert_eq!((kept.width, kept.height), (each.width, each.height));
+            let differ = kept.pixels.iter().zip(&each.pixels).filter(|(a, b)| a != b).count();
+            assert_eq!(differ, 0, "{differ} pixels differ at {look:?}");
+            // And there is text in it: the test compares something.
+            assert!(kept.pixels.iter().any(|&p| p == tone(Tone::Text)), "no text drawn at {look:?}");
+        }
+    }
+}
+
 /// A rectangle with corners of radius `r`, filled a row at a time.
 fn rounded(fill: &mut impl FnMut(u32, u32, u32, u32, [u8; 3]), x0: u32, y0: u32, x1: u32, y1: u32, r: u32, colour: [u8; 3]) {
     let r = r.min(y1.saturating_sub(y0) / 2).min(x1.saturating_sub(x0) / 2);
@@ -472,6 +629,10 @@ fn raster(panel: &Panel, look: Look) -> Picture {
         }
         y += rh;
     }
+    let mut masks = MASKS.lock().unwrap_or_else(|e| e.into_inner());
+    if masks.len() > MASKS_MOST {
+        masks.clear();
+    }
     for (column, top, big, text, colour) in texts {
         for (i, c) in text.chars().enumerate() {
             let column = column + i as u32 * big;
@@ -481,27 +642,43 @@ fn raster(panel: &Panel, look: Look) -> Picture {
             if c == ' ' {
                 continue;
             }
-            let glyph = font::glyph(c);
             let left = look.margin + column * CELL_W + big;
             // The picture's pixels for one of the glyph's.
             let k = look.scale * big as f32;
+            // LARP Winner: the glyph's cover of the picture's pixels at this
+            // size, worked out once and kept ([`Mask`]): a panel has over a
+            // thousand glyphs and is drawn anew several times a second.
+            let mask = masks.entry((c, k.to_bits())).or_insert_with(|| Mask::of(c, k));
             let (x0, y0) = (px(left), px(top));
-            let x1 = px(left + glyph[0].len() as u32 * big).min(width);
-            let y1 = px(top + GLYPH_H * big).min(height);
-            for y in y0..y1 {
-                let (v0, v1) = ((y - y0) as f32 / k, (y + 1 - y0) as f32 / k);
-                for x in x0..x1 {
-                    let (u0, u1) = ((x - x0) as f32 / k, (x + 1 - x0) as f32 / k);
-                    let mut cover = 0.0f32;
-                    for gy in (v0 as usize)..glyph.len().min(v1.ceil() as usize) {
-                        let tall = v1.min(gy as f32 + 1.0) - v0.max(gy as f32);
-                        for gx in (u0 as usize)..glyph[gy].len().min(u1.ceil() as usize) {
-                            if glyph[gy][gx] {
-                                cover += tall * (u1.min(gx as f32 + 1.0) - u0.max(gx as f32));
-                            }
+            // The tests' other way to the same pixels: each pixel's cover
+            // worked out where it stands, as before the masks were kept.
+            #[cfg(test)]
+            if mask_tests::EACH_PIXEL.with(|each| each.get()) {
+                let glyph = font::glyph(c);
+                let x1 = px(left + glyph[0].len() as u32 * big).min(width);
+                let y1 = px(top + GLYPH_H * big).min(height);
+                for y in y0..y1 {
+                    let (v0, v1) = ((y - y0) as f32 / k, (y + 1 - y0) as f32 / k);
+                    for x in x0..x1 {
+                        let (u0, u1) = ((x - x0) as f32 / k, (x + 1 - x0) as f32 / k);
+                        let cover = Mask::cover_at(&glyph, u0, u1, v0, v1);
+                        if cover > 0.0 {
+                            let at = (y * width + x) as usize;
+                            let under = pixels[at];
+                            pixels[at] = std::array::from_fn(|n| {
+                                (f32::from(under[n]) + (f32::from(colour[n]) - f32::from(under[n])) * cover).round() as u8
+                            });
                         }
                     }
-                    let cover = (cover / ((u1 - u0) * (v1 - v0))).clamp(0.0, 1.0);
+                }
+                continue;
+            }
+            let x1 = px(left + (2 * font::WIDTH) as u32 * big).min(width).min(x0 + mask.width);
+            let y1 = px(top + GLYPH_H * big).min(height).min(y0 + mask.height);
+            for y in y0..y1 {
+                let covers = &mask.cover[((y - y0) * mask.width) as usize..][..mask.width as usize];
+                for x in x0..x1 {
+                    let cover = covers[(x - x0) as usize];
                     if cover > 0.0 {
                         let at = (y * width + x) as usize;
                         let under = pixels[at];
@@ -716,7 +893,7 @@ mod copy {
     use windows::Win32::Graphics::Direct3D12::*;
     use windows::Win32::Graphics::Dxgi::Common::*;
 
-    use super::{Look, PLACES, Panel, Place, SLOTS, Texel, encode, picture, scale, size};
+    use super::{Look, PLACES, Panel, Place, SLOTS, Texel, encode, picture, right_look, scale, size};
 
     /// A place's drawn panel: an upload buffer laid out as a texture of the
     /// back buffer's format, for one output, and the number of the panel in
@@ -749,7 +926,7 @@ mod copy {
         ((dpi as f32 / 96.0 * AT_96_DPI * stretch * 8.0).round() / 8.0).clamp(0.5, 4.0)
     }
 
-    static DRAWN: [Mutex<Option<Drawn>>; 3] = [const { Mutex::new(None) }; 3];
+    static DRAWN: [Mutex<Option<Drawn>>; 4] = [const { Mutex::new(None) }; 4];
 
     fn texel(format: DXGI_FORMAT) -> Option<Texel> {
         Some(match format {
@@ -811,7 +988,9 @@ mod copy {
                 let (w, h) = size(panel, &look);
                 (look.px(w + 2 * CORNER_INSET) <= width && look.px(h + 2 * CORNER_INSET) <= height).then_some(look)
             }
+            Place::Right => right_look(panel, corner_scale(height), CORNER_INSET, width, height),
         };
+        let began = std::time::Instant::now();
         if let Some((number, picture, look)) = picture(place, d.number, look_of) {
             let pitch = (picture.width as u64 * texel.bytes() as u64)
                 .next_multiple_of(u64::from(D3D12_TEXTURE_DATA_PITCH_ALIGNMENT));
@@ -833,6 +1012,9 @@ mod copy {
             d.number = number;
             d.scale = look.scale;
             d.inset = if place == Place::Middle { 0 } else { look.px(CORNER_INSET) };
+            if place == Place::Right {
+                super::dash::drawn_in(began.elapsed());
+            }
         }
         let (buffer, footprint) = d.buffer.as_ref()?;
         let f = footprint.Footprint;
@@ -844,6 +1026,7 @@ mod copy {
             Place::Middle => ((width - f.Width) / 2, (height - f.Height) / 2),
             Place::Corner => (inset, inset),
             Place::Top => ((width - f.Width) / 2, inset),
+            Place::Right => (width - f.Width - inset, inset),
         };
         if place == Place::Middle {
             *super::PLACED_AT.lock().unwrap_or_else(|e| e.into_inner()) = Some((x, y, d.scale, width, height));

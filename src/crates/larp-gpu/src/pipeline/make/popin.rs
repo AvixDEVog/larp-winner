@@ -212,6 +212,7 @@ pub(in crate::pipeline) fn grace_wait(p: &Pending, frame: u64) -> bool {
         GRACE_SPENT.fetch_add(1, Relaxed);
         return false;
     }
+    super::note_wait();
     let started = Instant::now();
     {
         let _noted = crate::stall::doing(crate::stall::Doing::PipelineWait, frame);

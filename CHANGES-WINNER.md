@@ -58,6 +58,29 @@ The Graphics setting (F10, `graphics` in settings.ini, `LARP_GRAPHICS`) has two 
 Ray tracing keeps its own setting; textures are left alone. A value you set yourself on the Untested
 page wins. Unit-tested; not yet measured or looked at in game.
 
+## After 1.1.0: F11 performance dashboard
+
+F11 shows and hides a dashboard in the top right corner (F9's panel stays as it was, top left; both
+can show). `LARP_DASHBOARD=1` shows it from the start. It costs nothing while hidden but one note of
+memory every 10 seconds, which is what lets the leak check cover the run from its start.
+
+What it shows, all measured: the game's frame rate and the rate shown with frame generation, a graph
+of the last 184 frames, the last minute's 1 % and 0.1 % lows and longest frame; how busy the card is
+by the layer's own clock and by Windows' count, and what a frame waited for the card; this process's
+and the PC's processor load and the three busiest threads; RAM, PC memory free, video memory against
+its target and budget, growth per minute and a leak check; the shader cache's size and limit, how
+much came from the cache, what is compiling, compile and load times, draws that waited or were left
+out; streaming in and out; and the last minute's long frames, each with a probable cause.
+
+A long frame's cause is what the layer's counters show moved during that frame, strongest evidence
+first. It is headed "probable" because it says what coincided; a frame none of the counters explains
+says "no layer counter moved" (the game itself, or something else on the PC).
+
+How it was checked: unit tests of every calculation; the layout drawn to an image by the game's own
+drawing code with sample, empty and extreme inputs (no row overlaps or runs past the edge, and it is
+drawn smaller rather than not at all on a small output); and the whole show/hide path run in a test
+without the game. It has not been seen in game yet.
+
 ## After 1.1.0: sharper texture filtering (optional, off)
 
 `LARP_ANISOTROPY=16` (2 to 16) in `bin\extra-env.txt`: the samplers the game made anisotropic (2x to 8x in

@@ -17,8 +17,12 @@
 //! second the panel is made anew from counts kept elsewhere: atomics, the
 //! frame line's per-second figures ([`second`]) and the system's memory
 //! queries; no lock of the submission path is taken.
+//!
+//! LARP Winner: the sampler is shared with the performance dashboard
+//! ([`super::dash`], F11, [`toggle_dashboard`]): it runs while either
+//! shows, and is let go when both are hidden.
 
-use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 
 /// Toggles of the panel so far, odd while it shows; [`UNREAD`] until the
 /// environment was read.
@@ -45,11 +49,49 @@ const COMPACT: u32 = 2;
 /// Steps the panel: hidden, whole, compact, hidden.
 pub fn toggle() {
     toggles();
+    dashboard();
     // Under the sampler's lock, so that a panel being made as it is hidden
     // is not shown after.
-    let _sampler = sampler::lock();
+    let mut sampler = sampler::lock();
     if TOGGLES.fetch_add(1, Ordering::AcqRel).wrapping_add(1) % STATES == HIDDEN {
         super::hide_corner();
+        // The sampler lives on for the dashboard; with neither shown it
+        // is let go, and the next shown starts anew.
+        if !DASHBOARD.load(Ordering::Acquire) {
+            *sampler = None;
+        }
+    }
+}
+
+/// LARP Winner: whether the dashboard ([`super::dash`]) shows; from the
+/// start with `LARP_DASHBOARD=1`.
+static DASHBOARD: AtomicBool = AtomicBool::new(false);
+
+/// [`DASHBOARD`], the environment read the first time.
+fn dashboard() -> bool {
+    static READ: std::sync::Once = std::sync::Once::new();
+    READ.call_once(|| {
+        if std::env::var("LARP_DASHBOARD").is_ok_and(|v| !matches!(v.trim(), "" | "0")) {
+            DASHBOARD.store(true, Ordering::Release);
+        }
+    });
+    DASHBOARD.load(Ordering::Acquire)
+}
+
+/// LARP Winner: shows or hides the dashboard (F11).
+pub fn toggle_dashboard() {
+    toggles();
+    dashboard();
+    // Under the sampler's lock, as [`toggle`].
+    let mut sampler = sampler::lock();
+    let on = !DASHBOARD.load(Ordering::Acquire);
+    DASHBOARD.store(on, Ordering::Release);
+    if !on {
+        super::hide_right();
+        super::dash::hidden();
+        if TOGGLES.load(Ordering::Acquire) % STATES == HIDDEN {
+            *sampler = None;
+        }
     }
 }
 
@@ -78,9 +120,86 @@ static COPIED: AtomicU32 = AtomicU32::new(u32::MAX);
 pub(crate) fn second(busy_percent: f64, copied_mb: f64) {
     BUSY.store((busy_percent as f32).to_bits(), Ordering::Relaxed);
     COPIED.store((copied_mb as f32).to_bits(), Ordering::Relaxed);
+    super::dash::second();
+}
+
+/// [`second`]'s figures as they stand: the card's busy share in percent and
+/// the megabytes a frame copied; NaN before the first.
+pub(super) fn last_second() -> [f32; 2] {
+    [&BUSY, &COPIED].map(|v| f32::from_bits(v.load(Ordering::Relaxed)))
 }
 
 pub(crate) use sampler::frame;
+pub(super) use sampler::{lows, rate, rate_and_time};
+
+/// Whether the sampler lives (the tests of the two panels' sharing of it).
+#[cfg(test)]
+pub(super) fn sampling() -> bool {
+    sampler::lock().is_some()
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::VecDeque;
+
+    use super::{lows, rate};
+
+    /// The lows as the panel worked them out before they were shared: all
+    /// of the minute sorted.
+    fn lows_by_sorting(minute: &VecDeque<f32>) -> Option<[f32; 3]> {
+        let mut slowest: Vec<f32> = minute.iter().copied().collect();
+        slowest.sort_by(|a, b| b.total_cmp(a));
+        let low = |share: f32| {
+            let k = ((slowest.len() as f32 * share).ceil() as usize).max(1);
+            slowest[..k].iter().sum::<f32>() / k as f32
+        };
+        (slowest.len() >= 100).then(|| [low(0.01), low(0.001), slowest[0]])
+    }
+
+    #[test]
+    fn the_lows_are_what_sorting_the_minute_gives() {
+        // Frame times of many lengths of minute, with long frames among
+        // them, from a fixed sequence.
+        let mut seed = 0x2545_F491_4F6C_DD1Du64;
+        let mut next = || {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            seed
+        };
+        for len in [0usize, 1, 99, 100, 101, 199, 200, 1000, 1001, 3600, 7201, 14_400] {
+            let minute: VecDeque<f32> = (0..len)
+                .map(|_| {
+                    let r = next();
+                    let ms = 8.0 + (r % 1000) as f32 / 100.0;
+                    if r % 97 == 0 { ms * 4.0 } else { ms }
+                })
+                .collect();
+            assert_eq!(lows(&minute), lows_by_sorting(&minute), "{len} frames");
+        }
+        // All alike, and one long frame among many.
+        let alike: VecDeque<f32> = std::iter::repeat_n(16.0, 500).collect();
+        assert_eq!(lows(&alike), Some([16.0, 16.0, 16.0]));
+        let mut one: VecDeque<f32> = std::iter::repeat_n(10.0, 999).collect();
+        one.push_back(90.0);
+        assert_eq!(lows(&one), Some([18.0, 90.0, 90.0]));
+    }
+
+    #[test]
+    fn the_rate_is_of_the_last_second() {
+        assert_eq!(rate(&VecDeque::new()), (0, 0.0));
+        // 100 frames of 20 ms: the last 50 make the second.
+        let times: VecDeque<f32> = std::iter::repeat_n(20.0, 100).collect();
+        assert_eq!(rate(&times), (50, 1000.0));
+        // Fewer than a second's: all of them.
+        let few: VecDeque<f32> = std::iter::repeat_n(20.0, 10).collect();
+        assert_eq!(rate(&few), (10, 200.0));
+        // One frame longer than a second is the second.
+        let mut long = few.clone();
+        long.push_back(1500.0);
+        assert_eq!(rate(&long), (1, 1500.0));
+    }
+}
 
 mod sampler {
     use std::collections::VecDeque;
@@ -89,12 +208,14 @@ mod sampler {
 
     use super::super::{Band, Panel, Row, Span, Tone};
     use crate::hostmem::{Place, Pool};
-    use super::{BUSY, COMPACT, COPIED, HIDDEN, Ordering, PRESENTS, STATES, TOGGLES, toggles};
+    use super::{BUSY, COMPACT, COPIED, DASHBOARD, HIDDEN, Ordering, PRESENTS, STATES, TOGGLES, dashboard, toggles};
 
     /// The panel's width in characters. The graph has a bar for each three
     /// pixels of it before scaling ([`GRAPH`] frames).
     const COLUMNS: u16 = 30;
     const GRAPH: usize = COLUMNS as usize * 4;
+    /// The frames' times kept: those of the wider of the two graphs.
+    const KEPT: usize = if GRAPH > super::super::dash::GRAPH { GRAPH } else { super::super::dash::GRAPH };
     /// How often the panel is made anew.
     const REFRESH: Duration = Duration::from_millis(250);
     /// The frames the rate and the time are of: the last second's.
@@ -109,10 +230,12 @@ mod sampler {
 
     /// What the panel is made from, kept while it shows.
     pub(super) struct Sampler {
-        /// The [`TOGGLES`] it was started at: shown again, it starts anew.
+        /// The [`TOGGLES`] at its last frame (which panel it makes).
         toggles: u32,
         last: Instant,
-        /// The last frames' times, milliseconds, oldest first.
+        /// The last frames' times, milliseconds, oldest first: as many as
+        /// the wider graph has bars (the dashboard's; the panel's graph is
+        /// of the last [`GRAPH`] of them).
         times: VecDeque<f32>,
         /// The times of the last [`LOWS_OVER_MS`] of frames, oldest first,
         /// and their sum.
@@ -132,31 +255,36 @@ mod sampler {
     /// One of the title's frames reached the host's present (on either
     /// path).
     pub(crate) fn frame() {
-        if toggles() % STATES == HIDDEN {
+        // Both read here, so that each has read the environment.
+        let (panel, dash) = (toggles() % STATES != HIDDEN, dashboard());
+        if !panel && !dash {
             return;
         }
         let mut held = lock();
+        // Again under the lock, which a toggle holds as it hides.
         let t = TOGGLES.load(Ordering::Acquire);
-        if t % STATES == HIDDEN {
+        let (panel, dash) = (t % STATES != HIDDEN, DASHBOARD.load(Ordering::Acquire));
+        if !panel && !dash {
             return;
         }
         let now = Instant::now();
-        if held.as_ref().is_none_or(|s| s.toggles != t) {
-            *held = Some(Sampler {
-                toggles: t,
-                last: now,
-                times: VecDeque::with_capacity(GRAPH + 1),
-                minute: VecDeque::new(),
-                minute_ms: 0.0,
-                refreshed: None,
-                presents: VecDeque::with_capacity(PRESENT_SAMPLES + 1),
-            });
-        }
-        let s = held.as_mut().expect("made above");
+        // The sampler lives while either shows (a toggle that hides the
+        // last lets it go), so one made here starts anew.
+        let s = held.get_or_insert_with(|| Sampler {
+            toggles: t,
+            last: now,
+            times: VecDeque::with_capacity(KEPT + 1),
+            minute: VecDeque::new(),
+            minute_ms: 0.0,
+            refreshed: None,
+            presents: VecDeque::with_capacity(PRESENT_SAMPLES + 1),
+        });
+        s.toggles = t;
+        let mut frame_ms = None;
         if s.refreshed.is_some() {
             let ms = now.duration_since(s.last).as_secs_f32() * 1000.0;
             s.times.push_back(ms);
-            if s.times.len() > GRAPH {
+            if s.times.len() > KEPT {
                 s.times.pop_front();
             }
             s.minute.push_back(ms);
@@ -164,8 +292,12 @@ mod sampler {
             while s.minute.len() > 1 && s.minute_ms - s.minute[0] >= LOWS_OVER_MS {
                 s.minute_ms -= s.minute.pop_front().unwrap_or(0.0);
             }
+            frame_ms = Some(ms);
         }
         s.last = now;
+        if dash {
+            super::super::dash::frame(now, frame_ms);
+        }
         if s.refreshed.is_some_and(|at| now.duration_since(at) < REFRESH) {
             return;
         }
@@ -174,7 +306,46 @@ mod sampler {
         if s.presents.len() > PRESENT_SAMPLES {
             s.presents.pop_front();
         }
-        super::super::show_in_corner(s.panel());
+        if panel {
+            super::super::show_in_corner(s.panel());
+        }
+        if dash {
+            super::super::dash::refresh(now, &s.times, &s.minute, s.shown());
+        }
+    }
+
+    /// The frames of the last second of `times` (oldest first): how many,
+    /// and the sum of their times in milliseconds.
+    pub(in crate::overlay) fn rate(times: &VecDeque<f32>) -> (u32, f32) {
+        let (mut n, mut sum) = (0u32, 0.0f32);
+        for &ms in times.iter().rev() {
+            if sum >= RATE_OVER_MS {
+                break;
+            }
+            (n, sum) = (n + 1, sum + ms);
+        }
+        (n, sum)
+    }
+
+    /// Of a minute's frames' times: the slowest hundredth and the slowest
+    /// thousandth of them, each as the mean of those frames' times (at
+    /// least one frame), and the longest; none under [`LOWS_LEAST`] frames.
+    /// The slowest hundredth is parted from the rest and only it sorted:
+    /// both panels ask this of thousands of frames at each refresh.
+    pub(in crate::overlay) fn lows(minute: &VecDeque<f32>) -> Option<[f32; 3]> {
+        if minute.len() < LOWS_LEAST {
+            return None;
+        }
+        let mut times: Vec<f32> = minute.iter().copied().collect();
+        let count = |share: f32| ((times.len() as f32 * share).ceil() as usize).clamp(1, times.len());
+        let (hundredth, thousandth) = (count(0.01), count(0.001));
+        if hundredth < times.len() {
+            times.select_nth_unstable_by(hundredth, |a, b| b.total_cmp(a));
+        }
+        let slowest = &mut times[..hundredth];
+        slowest.sort_unstable_by(|a, b| b.total_cmp(a));
+        let mean = |k: usize| slowest[..k].iter().sum::<f32>() / k as f32;
+        Some([mean(hundredth), mean(thousandth), slowest[0]])
     }
 
     fn span(column: u16, text: impl Into<String>, tone: Tone) -> Span {
@@ -202,7 +373,7 @@ mod sampler {
     /// A frame time as the rate it makes and itself, in the columns every
     /// such row shares: "<rate> fps  <time> ms", the time with a decimal
     /// under 100 ms.
-    fn rate_and_time(ms: f32) -> String {
+    pub(in crate::overlay) fn rate_and_time(ms: f32) -> String {
         let time = if ms < 99.95 { format!("{ms:.1}") } else { format!("{ms:.0}") };
         format!("{:>3.0} fps {time:>6} ms", 1000.0 / ms.max(0.001))
     }
@@ -295,24 +466,24 @@ mod sampler {
     }
 
     impl Sampler {
+        /// The rate the swap chain was given frames at over the last
+        /// second, while frame generation runs.
+        fn shown(&self) -> Option<f64> {
+            match (self.presents.front(), self.presents.back()) {
+                (Some(&(t0, c0)), Some(&(t1, c1))) if crate::dlssfg::generated_each() > 0 && t1 > t0 => {
+                    Some(c1.saturating_sub(c0) as f64 / t1.duration_since(t0).as_secs_f64())
+                }
+                _ => None,
+            }
+        }
+
         fn panel(&self) -> Panel {
             // The title's frames: the last second's rate, large, and its
             // frame time; after the rate, in brackets, what the swap chain
             // was given while frame generation runs.
             let each = crate::dlssfg::generated_each();
-            let shown = match (self.presents.front(), self.presents.back()) {
-                (Some(&(t0, c0)), Some(&(t1, c1))) if each > 0 && t1 > t0 => {
-                    Some((c1 - c0) as f64 / t1.duration_since(t0).as_secs_f64())
-                }
-                _ => None,
-            };
-            let (mut n, mut sum) = (0u32, 0.0f32);
-            for &ms in self.times.iter().rev() {
-                if sum >= RATE_OVER_MS {
-                    break;
-                }
-                (n, sum) = (n + 1, sum + ms);
-            }
+            let shown = self.shown();
+            let (n, sum) = rate(&self.times);
             // Compact: the title's own rate, and the rate shown with frame
             // generation's frames.
             if self.toggles % STATES == COMPACT {
@@ -331,7 +502,9 @@ mod sampler {
                 let rows = vec![name, row("FPS", native, Tone::Value), row("FG FPS", generated, Tone::Rgb(GENERATED))];
                 return Panel { columns: NARROW, rows };
             }
-            let longest = self.times.iter().copied().fold(0.0f32, f32::max);
+            // The graph's frames: the last of those kept.
+            let recent = || self.times.iter().skip(self.times.len().saturating_sub(GRAPH)).copied();
+            let longest = recent().fold(0.0f32, f32::max);
             let mut head = Vec::new();
             if n > 0 {
                 let rate = format!("{:.0}", n as f32 * 1000.0 / sum);
@@ -353,14 +526,12 @@ mod sampler {
             // The frames' times, a bar each, the top of the graph the
             // longest (at least 33.3 ms, a frame at 30 fps); one more than
             // half again as long as the median is a hitch.
-            let mut sorted: Vec<f32> = self.times.iter().copied().collect();
+            let mut sorted: Vec<f32> = recent().collect();
             sorted.sort_by(f32::total_cmp);
             let median = sorted.get(sorted.len() / 2).copied().unwrap_or(0.0);
             let top = longest.max(1000.0 / 30.0);
-            let bars = self
-                .times
-                .iter()
-                .map(|&ms| {
+            let bars = recent()
+                .map(|ms| {
                     let tone = if ms > 1.5 * median { Tone::Fixed } else { Tone::Value };
                     ((ms / top * 255.0).clamp(0.0, 255.0) as u8, tone)
                 })
@@ -372,16 +543,10 @@ mod sampler {
             // The last minute's frames: the slowest hundredth and the
             // slowest thousandth of them, each as the mean of those
             // frames' times (at least one frame), and the longest.
-            let mut slowest: Vec<f32> = self.minute.iter().copied().collect();
-            slowest.sort_by(|a, b| b.total_cmp(a));
-            let low = |share: f32| {
-                let k = ((slowest.len() as f32 * share).ceil() as usize).max(1);
-                slowest[..k].iter().sum::<f32>() / k as f32
-            };
-            if slowest.len() >= LOWS_LEAST {
-                rows.push(line("1% low", rate_and_time(low(0.01)), Tone::Value));
-                rows.push(line("0.1% low", rate_and_time(low(0.001)), Tone::Value));
-                rows.push(line("longest", rate_and_time(slowest[0]), Tone::Dim));
+            if let Some([hundredth, thousandth, longest]) = lows(&self.minute) {
+                rows.push(line("1% low", rate_and_time(hundredth), Tone::Value));
+                rows.push(line("0.1% low", rate_and_time(thousandth), Tone::Value));
+                rows.push(line("longest", rate_and_time(longest), Tone::Dim));
             } else {
                 for label in ["1% low", "0.1% low", "longest"] {
                     rows.push(line(label, "-", Tone::Dim));
@@ -402,7 +567,8 @@ mod sampler {
             // layer's pools ([`memory`]); and the PC's memory shared with
             // the card once it is used.
             rows.push(line("Commit", format!("{:.1} GB", gb(crate::host::private_bytes())), Tone::Value));
-            if let Some(g) = crate::host::host().and_then(|h| h.video_memory_groups()) {
+            // The device as it stands: the panel never creates it.
+            if let Some(g) = crate::host::host_if_made().and_then(|h| h.video_memory_groups()) {
                 let over = |group: [u64; 4]| if group[1] > group[0] { Tone::Fixed } else { Tone::Value };
                 let target = crate::cardmem::figures().map_or(g[0][0], |f| f.target());
                 rows.push(line("VRAM", format!("{:.1} / {:.1} / {:.1} GB", gb(g[0][1]), gb(target), gb(g[0][0])), over(g[0])));

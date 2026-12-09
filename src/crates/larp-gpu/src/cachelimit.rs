@@ -263,7 +263,6 @@ static LOOKED: AtomicBool = AtomicBool::new(false);
 static FIGURES: [AtomicU64; 7] = [const { AtomicU64::new(0) }; 7];
 
 /// The cache folder's size as the look found it; `None` until it has looked.
-#[allow(dead_code)] // For the performance dashboard.
 pub(crate) fn figures() -> Option<Figures> {
     LOOKED.load(Relaxed).then(|| {
         let f = |i: usize| FIGURES[i].load(Relaxed);

@@ -502,6 +502,22 @@ struct Counts {
     blob_bytes: [AtomicU64; 3],
 }
 
+/// LARP Winner, for the dashboard (`crate::overlay::dash`): the host's
+/// creations since the start, first those given an entry of the cache and
+/// then those compiled without one, each as how many, their time in
+/// microseconds and the longest of them, over all kinds.
+pub(crate) fn creation_times() -> [[u64; 3]; 2] {
+    let sum = |timed: &[Timed; 3]| {
+        let mut all = [0u64; 3];
+        for t in timed {
+            let [n, total, longest] = t.0.each_ref().map(|v| v.load(Relaxed));
+            all = [all[0] + n, all[1] + total, all[2].max(longest)];
+        }
+        all
+    };
+    [sum(&COUNTS.with_blob), sum(&COUNTS.without)]
+}
+
 static COUNTS: Counts = Counts {
     absent: AtomicU64::new(0),
     damaged: AtomicU64::new(0),
