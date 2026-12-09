@@ -2,7 +2,8 @@ larp-winner 1.1.0: install
 
 WHAT IS IN THIS ZIP
   bin\           the build (larp.exe and what it needs)
-  mods\          optional mods; nothing in it is active until you copy it into bin  play.cmd, configure.cmd and the other launchers
+  mods\          optional mods; nothing in it is active until you copy it into bin\
+  play.cmd, configure.cmd and the other launchers
   README.md      what the build changes and how it was tested
   README.txt     the base build's guide: options, keys, troubleshooting
 
