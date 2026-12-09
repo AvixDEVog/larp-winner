@@ -249,16 +249,22 @@ fn ptr_ok_u16(at: u64) -> bool {
 /// `base` is the mapped title image and no title thread runs yet.
 pub unsafe fn install(blake3_hex: &str, base: usize) {
     let ac_mode = configured_mode();
-    if ac_mode == AutoCenterMode::On {
+    // LARP Winner: keyboard driving (`gameinput::mnk`) reads the seat too.
+    let driving = crate::modules::gameinput::mnk::keyboard_driving();
+    if ac_mode == AutoCenterMode::On && !driving {
         return;
     }
     if !blake3_hex.to_ascii_lowercase().starts_with(BUILD_1_0_2_1) {
         tracing::warn!(
-            "vehicle controls: not for this build, the auto-center switch stays off"
+            "vehicle controls: not for this build, keyboard driving and the auto-center switch stay off"
         );
         return;
     }
     BASE.store(base, Ordering::Release);
+    tracing::info!(keyboard_driving = driving, auto_center = ac_mode.as_str(), "vehicle controls: on");
+    if ac_mode == AutoCenterMode::On {
+        return;
+    }
     AUTO_CENTER_MODE.store(ac_mode as u8, Ordering::Release);
     // SAFETY: the caller's promise.
     unsafe { install_auto_center(base, ac_mode) };

@@ -6,6 +6,19 @@ below says how far the evidence goes: **played** (seen in real sessions on the b
 
 ## Unreleased (branch `dev`)
 
+- **Keyboard driving** (exe `893B8013`). At the wheel of a car, boat or bike, W is gas and S is
+  brake (the move up and down keys, beside the mouse buttons as before), A and D steer, and Space
+  is the handbrake (the A button there, not what Space presses on foot). The idea and the
+  handbrake button are LarpCity v1.3.0's `keyboard_driving`; it is written into this build's own
+  `bindings.ini` input, using the seat the build already read. `KeyboardDriving = 0` in
+  `bindings.ini` or `LARP_KEYBOARD_DRIVING=0` turns it off; `Handbrake = <key>` rebinds (also in
+  F10 > Keybinds). Aircraft are unchanged. Checked: unit tests. **Needs play.**
+- **Quick taps are no longer lost.** A key or mouse button pressed and released between two reads
+  of the game stays down until one read has seen it (LarpCity v1.3.0's `taps.rs`). Checked: unit
+  tests. **Needs play.**
+- Not taken from LarpCity's controls: their whole input subsystem (`controls.ini` profiles, flight
+  keys, PlayStation pad over HID). Reading the code showed this build already has the raw mouse
+  look and keeps the keyboard beside a controller while `bindings.ini` is on.
 - **Fixes brought in from LarpCity v1.3.0** (another GPL-3 fork of the same base; exe `0C33CC86`).
   Each is a small port marked in the source, not a merge; nothing is synchronised.
   - **The compute pass missing every frame is fixed.** `CS_CalcRasterClassificationListCounts`

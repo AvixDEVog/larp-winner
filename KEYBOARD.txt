@@ -28,3 +28,7 @@ F2   free the mouse pointer (again to lock it)
 F10  settings menu
 F9   performance dashboard (again: rendering view, again: small view, again: hidden)
 Alt+Enter  borderless window
+
+At the wheel (car, boat, bike): W is gas, S is brake, A and D steer, Space is the handbrake.
+The mouse buttons still accelerate and brake. To switch this off put KeyboardDriving = 0 in
+binindings.ini. Handbrake = <key> changes the handbrake key (also F10 > Keybinds).

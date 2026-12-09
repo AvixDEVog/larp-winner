@@ -210,6 +210,37 @@ struct Bindings {
     sprint: Vec<u8>,
     sprint_mode: SprintMode,
     aim: AimSettings,
+    /// `KeyboardDriving` (1): at the wheel the move up and down keys are gas and brake.
+    driving: bool,
+    /// `Handbrake`: at the wheel these keys press A, not what they press on foot.
+    handbrake: Vec<u8>,
+    /// The file names `Handbrake` (unnamed: Space).
+    handbrake_named: bool,
+}
+
+/// At the wheel of a car, boat or bike (LARP Winner, after LarpCity v1.3.0's
+/// `keyboard_driving`): the move up and down keys are the right and left triggers (gas and
+/// brake) beside what is bound to them, the left stick is steering only, and the handbrake
+/// key is A (the title's handbrake on the default pad scheme).
+fn at_the_wheel(mut pad: PadState, gas: f32, brake: f32, handbrake: bool) -> PadState {
+    pad.right_trigger = pad.right_trigger.max(gas);
+    pad.left_trigger = pad.left_trigger.max(brake);
+    pad.left_y = 0.0;
+    if handbrake {
+        pad.buttons |= A;
+    }
+    pad
+}
+
+/// Keyboard driving is on in the file and not switched off (`LARP_KEYBOARD_DRIVING=0`).
+fn driving_wanted(b: &Bindings) -> bool {
+    static OFF: OnceLock<bool> = OnceLock::new();
+    b.driving && !*OFF.get_or_init(|| std::env::var("LARP_KEYBOARD_DRIVING").is_ok_and(|v| v.trim() == "0"))
+}
+
+/// Whether `bindings.ini` is on with keyboard driving (the seat is then read: `crate::vehicle`).
+pub(crate) fn keyboard_driving() -> bool {
+    config().is_some_and(driving_wanted)
 }
 
 /// Every named key, by the name `bindings.ini` uses (the first of a code is the one written).
@@ -248,7 +279,17 @@ pub(crate) fn key_name(vk: u8) -> String {
 }
 
 fn parse(file: &str) -> Bindings {
-    let mut b = Bindings { buttons: Vec::new(), axes: Default::default(), sensitivity: 0.045, sprint: Vec::new(), sprint_mode: SprintMode::default(), aim: AimSettings::default() };
+    let mut b = Bindings {
+        buttons: Vec::new(),
+        axes: Default::default(),
+        sensitivity: 0.045,
+        sprint: Vec::new(),
+        sprint_mode: SprintMode::default(),
+        aim: AimSettings::default(),
+        driving: true,
+        handbrake: Vec::new(),
+        handbrake_named: false,
+    };
     for (i, line) in file.lines().enumerate() {
         let line = line.split('#').next().unwrap_or("").trim();
         if line.is_empty() {
@@ -259,6 +300,9 @@ fn parse(file: &str) -> Bindings {
         }
     }
     default_look_keys(&mut b);
+    if !b.handbrake_named {
+        b.handbrake.push(0x20);
+    }
     b
 }
 
@@ -291,6 +335,16 @@ fn parse_line(b: &mut Bindings, line: &str) -> Option<()> {
         }
         if out.eq_ignore_ascii_case("InvertY") {
             b.aim.invert_y = flag(input)?;
+            return Some(());
+        }
+        if out.eq_ignore_ascii_case("KeyboardDriving") {
+            b.driving = flag(input)?;
+            return Some(());
+        }
+        if out.eq_ignore_ascii_case("Handbrake") {
+            let keys = input.split(',').map(key).collect::<Option<Vec<_>>>()?;
+            b.handbrake.extend(keys);
+            b.handbrake_named = true;
             return Some(());
         }
         let keys = input.split(',').map(key).collect::<Option<Vec<_>>>()?;
@@ -401,7 +455,7 @@ pub(crate) const ACTIONS: &[(&str, &str)] = &[
     ("LT", "LT  (aim, brake)"), ("A", "A button  (sprint)"), ("B", "B button"), ("X", "X button"), ("Y", "Y button"),
     ("LB", "LB  (weapon wheel)"), ("RB", "RB"), ("LS", "Left stick click"), ("RS", "Right stick click"),
     ("DpadUp", "D-pad up"), ("DpadDown", "D-pad down"), ("DpadLeft", "D-pad left"), ("DpadRight", "D-pad right"),
-    ("View", "View button"), ("Menu", "Menu button"),
+    ("View", "View button"), ("Menu", "Menu button"), ("Handbrake", "Handbrake  (at the wheel)"),
 ];
 
 /// The keys bound to the action named `name` now.
@@ -409,6 +463,9 @@ pub(crate) fn bound(name: &str) -> Vec<u8> {
     let Some(b) = config() else { return Vec::new() };
     if name.eq_ignore_ascii_case("Sprint") {
         return b.sprint.clone();
+    }
+    if name.eq_ignore_ascii_case("Handbrake") {
+        return b.handbrake.clone();
     }
     if let Some((_, bit)) = BUTTONS.iter().find(|(n, _)| n.eq_ignore_ascii_case(name)) {
         return b.buttons.iter().filter(|&&(_, on)| on == *bit).map(|&(k, _)| k).collect();
@@ -680,10 +737,15 @@ pub(super) fn sample(keys: &[KeyState]) -> Option<PadState> {
     };
     let axes = b.axes.each_ref().map(|keys| u8::from(keys.iter().copied().any(held)) as f32);
     let moving = axes[2..6].iter().any(|a| *a != 0.0);
-    let sprint_wanted = ui == UiMode::None && moving && b.sprint.iter().copied().any(held);
+    let driving = ui == UiMode::None && driving_wanted(b) && crate::vehicle::seat() == crate::vehicle::Seat::Driver;
+    let sprint_wanted = ui == UiMode::None && !driving && moving && b.sprint.iter().copied().any(held);
     let sprint_buttons = lock_sprint().step(sprint_wanted, now, b.sprint_mode);
-    Some(PadState {
-        buttons: b.buttons.iter().filter(|(vk, _)| held(*vk)).fold(ui_pad.buttons, |v, (_, bit)| v | bit)
+    let pad = PadState {
+        buttons: b
+            .buttons
+            .iter()
+            .filter(|(vk, _)| held(*vk) && !(driving && b.handbrake.contains(vk)))
+            .fold(ui_pad.buttons, |v, (_, bit)| v | bit)
             | sprint_buttons,
         left_trigger: axes[0].max(ui_pad.left_trigger),
         right_trigger: axes[1].max(ui_pad.right_trigger),
@@ -692,7 +754,8 @@ pub(super) fn sample(keys: &[KeyState]) -> Option<PadState> {
         // The look keys over the mouse while one is held.
         right_x: if axes[7] - axes[6] != 0.0 { axes[7] - axes[6] } else { m.stick[0] },
         right_y: if axes[9] - axes[8] != 0.0 { axes[9] - axes[8] } else { m.stick[1] },
-    })
+    };
+    Some(if driving { at_the_wheel(pad, axes[5], axes[4], b.handbrake.iter().copied().any(held)) } else { pad })
 }
 
 
@@ -856,6 +919,23 @@ mod bind_tests {
         let b = parse("X = J\n");
         assert_eq!(b.axes[6], Vec::<u8>::new());
         assert_eq!((b.axes[7].clone(), b.axes[9].clone()), (vec![b'L'], vec![b'I']));
+    }
+
+    #[test]
+    fn at_the_wheel_w_and_s_are_gas_and_brake_and_the_handbrake_is_a() {
+        let on_foot = PadState { left_y: 1.0, left_x: -1.0, left_trigger: 1.0, ..Default::default() };
+        let pad = at_the_wheel(on_foot, 1.0, 0.0, true);
+        assert_eq!((pad.right_trigger, pad.left_trigger, pad.left_x, pad.left_y), (1.0, 1.0, -1.0, 0.0));
+        assert_eq!(pad.buttons, A);
+        assert_eq!(at_the_wheel(PadState::default(), 0.0, 1.0, false), PadState { left_trigger: 1.0, ..Default::default() });
+    }
+
+    #[test]
+    fn the_handbrake_is_space_unless_the_file_names_it() {
+        assert_eq!(parse("X = Space\n").handbrake, vec![0x20]);
+        let b = parse("Handbrake = Ctrl\nKeyboardDriving = 0\n");
+        assert_eq!((b.handbrake, b.driving), (vec![0x11], false));
+        assert!(parse("").driving);
     }
 
     #[test]

@@ -94,6 +94,9 @@ Rules for reporting:
 
 ## Needs manual play testing right now
 
+- Exe `893B8013`, controls: in a car W gas, S brake, A/D steer, Space handbrake; on foot W/S walk
+  as before and Space is its usual button; getting in and out switches at once; quick taps
+  (weapon switch, a single click) register every time.
 - Exe `0C33CC86`: the first start translates every shader again. Then: F9 Rendering view, "draws
   without a shader" should now read 0; the car's rear bumper and wheels with frame generation on
   (and thin edges for ghosting: `LARP_SLFG_MATRICES=0` is the comparison); skin and interiors not

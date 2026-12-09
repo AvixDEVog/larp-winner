@@ -90,7 +90,7 @@ not left in.
 
 ## 5. Open issues
 
-- **Controls.** The keyboard is mapped as a gamepad (`bindings.ini`): at the wheel the gas is the
+- **Controls** (partly done in exe `893B8013`: keyboard driving and the tap latch; open: flight keys, lean on bikes, a play test). The keyboard is mapped as a gamepad (`bindings.ini`): at the wheel the gas is the
   left mouse button and W only pushes the stick; the mouse is read by polling the pointer; after
   any controller press the keyboard stays off for the session. LarpCity v1.3.0 has a PC layout
   (W/S gas and brake at the wheel, Space handbrake, raw mouse input, keys handed back when the
