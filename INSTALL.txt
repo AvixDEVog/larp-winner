@@ -35,3 +35,12 @@ IF SOMETHING IS WRONG
   - Black screen or a crash at start: run fix-gpu.cmd; README.txt has more.
   - Stutter in the first minutes after the first start is the driver filling its own cache.
   - Undo a single change: take its line out of bin\extra-env.txt (each has a comment).
+
+WHERE YOUR SAVES ARE
+
+  Press Win+R, paste this and press Enter:
+
+    %APPDATA%\GimzzyLarp\data\7952987A\saves
+
+  (AppData is a hidden folder, and this is the Roaming one, not Local.) The settings file is
+  %APPDATA%\GimzzyLarp\data\7952987A\settings.ini and the log is %APPDATA%\GimzzyLarp\logs\play.log.

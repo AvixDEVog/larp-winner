@@ -67,3 +67,10 @@ signature, so its saved blob is another file: the first start with the switch co
 again (1,349 of about 25,700 on the build PC, about a minute at the loading screen), and the blobs saved
 without it stay good for a start without it. Unit-tested, and run in one short session on the build PC
 with no new errors; its cost on the card is not measured.
+
+## After 1.1.0: speckle filter keeps colours
+
+The speckle filter (on by default) replaced a lone bright pixel with each colour channel's greatest value
+among its 8 neighbours, taken apart. Where the neighbours differ in hue, at an edge or on glinting water,
+that is a colour none of them has. It now takes the neighbour that is brightest. Which pixels count as
+specks is unchanged. A compile test covers the shader; not yet seen in game.
