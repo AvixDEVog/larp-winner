@@ -1,0 +1,30 @@
+MOUSE AND KEYBOARD (keyboard = on in options.ini; change keys in bin\bindings.ini)
+Change keys in the game: F10 > Keybinds.
+Minigames that want the right stick: I J K L (unhooking a trailer: D together with J).
+
+Move                 W A S D
+Sprint (A button)    Shift, held; Enter is A too
+Jump                 Space
+Crouch / stealth     Ctrl
+Cover (RB)           Q
+Look behind          middle click
+Aim / lock on        right mouse button
+Fire / melee         left mouse button
+Reload / melee       R or Backspace
+Grenade              Left arrow (d-pad left)
+Weapon wheel         Tab
+Enter / exit vehicle F
+Interact / horn      Right arrow (d-pad right)
+Camera view          V
+Phone / radio        arrow keys
+Pause                Esc
+Menus                Enter (ok), Backspace (back)
+
+Not possible here: weapon slots 1-9, Caps Lock ability, Numpad flight keys and H / X in a car:
+the title is driven as a pad, which has no such buttons. A click in menus does nothing
+(MenuMouse = 0 in bin\bindings.ini; set 1 for a click to press A).
+
+F2   free the mouse pointer (again to lock it)
+F10  settings menu
+F9   performance panel
+Alt+Enter  borderless window

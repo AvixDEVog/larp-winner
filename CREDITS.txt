@@ -1,0 +1,44 @@
+﻿larp is free software under the GNU General Public License v3.0 (LICENSE.txt).
+The complete source of bin\larp.exe is in the gimzzy-larp-src folder.
+This is a modified build by GIMZZY, 2026-12-05.
+
+Frame generation through NVIDIA Streamline includes code from Darner (GPL-3.0);
+see CREDITS-FRAMEGEN.txt in the source.
+
+NVIDIA, AMD, Microsoft and SDL files in bin\ are under their own licenses, not the GPL.
+- DelusionFix (https://github.com/DelusionalWizard/DelusionFix, GPL-3.0-or-later): the range-allocator
+  lock and the v_interp_p2_f16 fix (themselves from larp's community pull requests; its authors are
+  credited in the source files' comments).
+
+GIMZZY V4 builds on the work of others, all GPL-3.0-or-later:
+- VIctory (Marvisak/VIctory): the compatibility layer itself.
+- larp and its community fork, CNF (Oryx89/cnf), Nerr's larp-dilih and the larp issue
+  tracker's contributors: the base code and several fixes.
+- Darner: the mouse and keyboard code, the DualSense HID work and the 16-bit interpolant
+  fix (VIctory e29391f).
+- The reporter of larp issue #622 and the AI analysis they credit: the kept-mips cap idea.
+- V4: larp-dilih 1.2.3 (RicerBoy/DropItLikeItsHot): shadow shader rules, DLSS value guard, Ray
+  Reconstruction, HDR, defaults. larpcity/larp and its contributors: crash and correctness fixes.
+  DelusionFix (DelusionalWizard): the skip-the-game's-TAA switch.
+
+Weather and season fixes: sov87, github.com/sov87/larp-weather-fix (GPL-3.0-or-later).
+
+- CNF's source (2026-12-07), and through it: Darner (Skodar frame generation), DILIH, foxhound,
+  cool_fox, Belobug's AMD fork and the homie amd-test build: ultrawide, first person, DualSense,
+  picture options, AMD/Intel fixes and the AVX2 texture decoder.
+
+- Pull requests on github.com/larpcity/larp (#349, #554, #637, #1418, #2056, #2072, #2457, #2514)
+  and their authors.
+
+- More larpcity/larp pull requests: #710, #998, #1010, #1183, #1662, #1733, #1832, #2138, #2165,
+  #2252, #2337, #2436, #2479, and their authors.
+
+- DelusionFix 1.6.0 (github.com/DelusionalWizard/DelusionFix): sampler order (after Darner's) and
+  the DLSS history and frame data fixes.
+
+- larpcity/larp #2293 and #2582, and their authors.
+- larp-amd (iceboerg00) and SASKOMANDO's SAS CNF LARP LAUNCHER: the ray-tracing view check.
+
+- larpcity/larp: #2231 and the shader fixes 0d2f75b, 214411c, b7a19c6, and their authors.
+- larpcity/larp: #2811 (cafeoh), #2257 (Pop993), #1065 #1278 #1436 #1716 #1926 #2151 #2158 #2159, and their authors.
+- aptenstudio (larp 3782be1) and the other larpcity/larp authors; larp-dilih for the sun shadow floor.

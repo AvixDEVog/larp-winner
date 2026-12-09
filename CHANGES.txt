@@ -1,0 +1,169 @@
+GIMZZY larp V4 - CHANGES (2026-12-07)
+larp, modified. GPL-3.0-or-later (LICENSE.txt); the source for this build is
+offered with this download. See COPYRIGHT-GIMZZY.txt, CREDITS.txt and
+THIRD-PARTY-NOTICES.txt.
+
+Fullscreen was played and works. NOTHING ELSE BELOW HAS BEEN MEASURED FOR FPS. "Fixed" means the code is in and builds.
+Read KNOWN ISSUES before you play.
+
+NEW IN V4 (much of it not yet tested in game)
+- F10 has a Settings tab: background and color of the menu, compiling screen and F9 panel.
+- Blocky reflections and lighting on NVIDIA: nine shaders now translate exactly (larp 3782be1).
+- About 50 more fixes and small speed changes from larpcity/larp.
+- A new settings.ini starts with GIMZZY's F10 choices (quality levels at the game's own). Ray-traced sun shadows: Medium at least.
+- F9 steps through: full panel, small panel (FPS and FG FPS), off.
+- NOT yet tested in game: larp #2811 against black or flickering objects on NVIDIA; a wave32
+  lane fix (#2257); small speed changes from larpcity/larp. Shaders compile again once.
+- From larpcity/larp, NOT yet tested in game: three shader fixes (descriptor skips, tile
+  classifier) and #2231 (a dropped texture read frees its buffer).
+- Default keys are Darner's. Shift is the A button (sprint) and is held. If you copied an old
+  bindings.ini over, use F10 > Keybinds to reset it.
+- Shaders: every start waits for all of them, as 3.0.0 did. LARP_WARM=auto in
+  bin\extra-env.txt makes later starts quicker, with possible stutter in new places.
+- F10: your own menu background picture (pick it in a browse window), frame-rate cap up to
+  144 (above 60 not tested), texture cache cap against full video memory.
+- F9 small panel shows GIMZZY V4.
+- NOT yet tested in game: a community patch against blocky shadows, and DLSS frame
+  generation keeps retrying when it gets stuck.
+- Ray-traced local shadows skip views that hold no ray-tracing data (from larp-amd, by way
+  of SAS CNF LARP LAUNCHER). Not yet tested.
+- Speckle filter is back (F10, off by default: it can soften hair): cleans lone dots. It was
+  listed before but missing from the V4 code. Not yet tested in game.
+- From larpcity/larp (NOT yet tested in game):
+  * #2293 a save is not listed twice after a crash during save conversion.
+  * #2582 optional: LARP_DSTORAGE_PREFETCH_MB=4096 in bin\extra-env.txt records what the game
+    loads on one run and reads it into spare RAM ahead on later runs.
+- From DelusionFix 1.6.0 (NOT yet tested in game):
+  * Optional, NVIDIA: LARP_SAMPLER_ORDER=1 in bin\extra-env.txt, against blocky shadows and
+    dark skin from the second start on. Off by default: on, shaders compile again, for hours.
+  * DLSS restarts its history after a missed frame; thrown-away frame data is not used for
+    frame generation.
+- More from larpcity/larp pull requests (NOT yet tested in game):
+  * #710 a tiled shadow race fixed. #1010 photo mode saves to Pictures\larp photos.
+  * #1832 a crash writes a .dmp file next to crashes.log (LARP_CRASH_DUMP=0 turns it off).
+    A dump holds the game's memory, your user name among it: share it only with someone you trust.
+  * Speed: #998 (game files read through Windows' cache; LARP_FILES_BUFFERED=0 turns it off),
+    #1183 #1662 #1733 #2138 #2165 #2252 #2337 #2436 #2479 (less work per frame).
+- From pull requests on larpcity/larp (NOT yet tested in game):
+  * #1418 purple/blue outlines at night; #637 and #349 water shaders.
+  * #2072 shaders compile faster while the game waits at the menu.
+  * #2056 optional: LARP_PIPELINE_STARTUP_WAIT=0 in bin\extra-env.txt starts the game while
+    saved shaders are still compiling (may stutter for a while).
+  * #2514 compiled shaders are also saved when you close the black window.
+  * #2457 (parts) fewer hitches. #554 less ghosting with DLSS frame generation.
+- LARP_PIPELINE_THREADS=<number> in bin\extra-env.txt sets how many threads compile shaders.
+- Ported from CNF's larp, all new and NOT yet tested in game unless said:
+  * Native ultrawide (21:9, 32:9) without an outside mod.
+  * Skodar, a second DLSS frame generator (F10 > Frame generator; RTX 40/50; restart).
+  * First person view: F6, or the F10 menu.
+  * DualSense haptics, vehicle throttle notch, more trigger effects.
+  * Mouse cursor hidden while you play on a controller.
+  * F10 > Picture: lens flare off, aim vignette off, even frame pacing, Reflex frame limit,
+    extra sharpening, vibrance (each from the next start).
+  * A fix for a foam ring in the water.
+  * export-settings.cmd / import-settings.cmd: share your settings and keys as one file.
+  * AMD and Intel: card detection with FSR in place of DLSS, AMD shader fixes, an AMD
+    compiler crash avoided. Not tried on an AMD or Intel card.
+  * Faster texture loading: AVX2 decoder.
+- The first start after this update rebuilds shaders and the texture cache again (once).
+- For smoother frames (from DILIH 1.2.3): Windows' priority boost is kept and the game's
+  write-combined memory is reused.
+- Detailed log: detailed_log = on in options.ini. Logs of earlier runs are kept in logs\previous.
+- Your saves and settings are copied at every start, the last 5 kept, in
+  %APPDATA%\GimzzyLarp\save-backups.
+- If the game dies, the launcher explains the error number and offers to zip the log.
+- Known: a blue edge where water meets walls. It goes away with ray tracing off.
+- First start rebuilds the shader cache once (a few minutes).
+- F10 > Keybinds: change every key in the game (press Enter, then the key). Saved to bindings.ini.
+- Minigames on keyboard: the right stick is on I J K L (e.g. unhooking a trailer: D with J).
+- A mistake in bindings.ini now skips that line only; it no longer turns the keyboard off.
+- The F10 menu has a new look.
+- New F10 tab, Misc: Intro video brings back the Rockstar intro at the start.
+- F10 has a Restart now button at the top: click it twice, or press Up from the first row and Enter
+  twice. Save first.
+- The ultrawide mod question is back in play.cmd (VI-Ultrawide by outcome, downloaded from its author
+  if you pick Yes). The built-in ultrawide sizes are still in the resolution list; use one or the other.
+- New weather fix, on by default (F10 > Extras > Weather fix), from sov87/larp-weather-fix: releases
+  weather stuck after missions and scripts and keeps seasons in step with the story. It can move
+  your save's season FORWARD; back up your saves first. 3.0.0 listed a weather fix but had it off.
+- Ray-traced moving shadows are on again unless you turn them off. If you saved them off, switch them
+  on in F10. If you see blocky square shadows, switch them off.
+- F10 > Extras > DLSS model: M, K, J or L.
+- The log notes RAM and video memory once a minute.
+- send-logs.cmd: puts the log and settings in a zip on your Desktop, user and PC name blanked.
+- play-safe.cmd: for crashes. Starts without the default switches and bin\extra-env.txt.
+  Settings you changed in F10 still apply.
+- An old "keyboard icons on" setting is read again.
+- Fewer long frames: the render and recording threads run at higher priority. No cores are reserved.
+- Blocky and jagged shadows, reflections and lighting on NVIDIA: shader fixes (DILIH, larpcity).
+- Clouds and fades no longer flicker after the start. Bad values are blocked from reaching DLSS.
+- NVIDIA Reflex is off unless frame generation is on.
+- New: DLSS Ray Reconstruction (F10 > Upscaler > dlss-rr) and HDR10 (F10 > Extras > HDR10).
+- F10 has two new pages. Controls: button icons (keyboard, PlayStation, off), driving camera,
+  DualSense triggers and light bar, mouse capture. Extras: the switches that are off by default.
+- Frame generation says in F10 which file is missing (bin\streamline, bin\mfg\MFGUnlocker.dll).
+- Crash and correctness fixes taken from larpcity/larp.
+- Less memory kept: idle upload buffers are freed after 5 s, a smaller snapshot pool (192 MB, was
+  512 MB) and a 128 MB cap on shaders waiting to be saved (from DelusionFix). Not measured.
+
+NEW IN 3.0.0 (final)
+- Smoothness and stability set (cnf-extras, 36 switches on by default; LARP_DEFAULTS=off turns
+  them all off, LARP_<NAME>=0 turns one off): per-frame memory views instead of a growing table
+  (the long-session FPS drop), buffers made ahead on workers, pipelines kept across
+  starts, audio decoder priority, panic guards; plus the
+  range-allocator lock and node check, view padding, texture-row keeping,
+  render-target memory sharing (ALIAS_SHARE) and a join wake-up.
+- Core pinning (LARP_RECORD_SIDE=1, LARP_BULK_CORES=after_warm) is off by default: it was tuned on one
+  CPU and a 13900KF tester saw more stutter with it on. Turn it on in bin\extra-env.txt to try it.
+- Keyboard icons: key caps of your bindings.ini keys replace the controller button pictures.
+  F10 > Picture > Keyboard icons switches them off (restart the game).
+- Keyboard and mouse: ported from Darner (bindings.ini, KEYBOARD.txt).
+- Smoke, fire, muzzle flashes, blood and wingtip vortices: a 16-bit shader value (the
+  soft edge) was never written, so they drew as hard rectangles. Fixed (Darner's fix).
+- Video memory: no fixed cap on kept textures (a 1 GB cap threw out ground textures and made
+  them flash black); LARP_KEPT_MIPS_MB in bin\extra-env.txt sets one if you want it.
+- Memory: the audio leak and the host RAM leak fixes; the forced cleanup every 5
+  seconds is gone (the hitch that came with it).
+- F2 frees the mouse pointer; F2 again locks it back to the game.
+- Window: borderless fullscreen hardened (restores a maximised or minimised window
+  first); title bar black with white text (Windows 11).
+- F10: fullscreen, MFG unlocker, memory saver rows; GIMZZY v3.0.0 line at the foot.
+- DualSense (opt in, bin\extra-env.txt): LARP_DS_LIGHTBAR=RRGGBB sets the lightbar,
+  LARP_DS_TRIGGERS=1 gives both triggers a light resistance. Not tested on a pad.
+- Frame generation ghosting guesses (opt in, bin\extra-env.txt): LARP_SLFG_DILATED=1,
+  LARP_SLFG_JITTERED=0 or 1, LARP_SLFG_CAMERA=0. Defaults are unchanged.
+- Shader compile: pipelines compile at the start as before; compiling later in
+  the game without waiting is off (it made distant objects flash).
+
+KNOWN ISSUES
+- The first start compiles shaders and takes several minutes; the shader cache is
+  rebuilt for each new build.
+- Shop interiors (clothes, shoes) can flicker. Not found yet.
+- Frame generation can stop mid-session, and does not start at 3440x1440.
+- The frame cap counts the game's frames: with frame generation on, you see more.
+- Water outline; distant objects flashing; some exit errors when closing.
+- Pink glass, black paint and the FPS drop after a long session: aimed at by the
+  view-shapes fix (LARP_VIEW_SHAPES, on by default), which its authors flew for four laps
+  without the decline. Not yet confirmed in a long session on this build.
+- Other controller-only minigames may still need a pad; not all were tried.
+- A start-up crash (exit -2147483645) seen on a Series S profile; cause not found.
+- PlayStation button icons (F10 > Controls) are not tested on a pad.
+
+ALSO IN THIS BUILD (from 2.0.0 and the CNF base; not re-tested in 3.0.0)
+- F10: Ray tracing (off / reduced / full), Graphics (default / ultra), Driving camera,
+  Exposure, Speckle filter, DLSS multi frame generation with the MFG Unlocker loader
+  (put MFGUnlocker.dll in bin\mfg; F7 opens its menu), Memory Saver (from StarRock).
+- Resolutions in play.cmd: 3440x1440, 5120x2160, 5120x1440, 7680x2160, 2560x1600, 2880x1800,
+  3840x2400 and the usual sizes. The HUD keeps its 16:9 shape. The 4K-height sizes need 16 GB
+  of video memory or more.
+- Audio: XMA decoder buffers ahead (crackling after long play, rain); phone-call voice fix.
+- Shaders: the first start compiles every pipeline once (about 13 minutes on an RTX 4070 Ti
+  SUPER, cache about 4 GB); after that the menu is ready in about 20 seconds.
+  shader_wait = skip in options.ini plays without waiting (expect stutter).
+- Launcher: play.cmd asks Series X or S and the resolution; configure.cmd and change-cache.cmd
+  set the game folder and the shader cache; fix-gpu.cmd checks a game that closes at once
+  (-1073740791 / 0x887A0004); larp ziplogs packs the logs. Saves, settings and logs are in
+  %APPDATA%\GimzzyLarp.
+- Not included: any unlock of paid or owned content.
+
+- F10 > Settings > Menu background > picture: put background.png or background.jpg in the build folder.

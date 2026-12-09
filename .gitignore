@@ -1,0 +1,14 @@
+# written on each PC, never part of the package
+game-dir.txt
+cache/
+nvidia-profile-backup.txt
+*.log
+bin/RTXMFG-*
+bin/RTX40MFG-*
+bin/mfg/
+bin/scripts/
+bin/plugins/
+bin/mods/
+# build output of src\
+src/target/
+src/target-*/

@@ -1,0 +1,23 @@
+# Extra LARP_* switches, one per line (NAME=value). Applied after the defaults.
+# larp-winner's own set. Take a line out (or put # before it) to get the GIMZZY build's behaviour
+# for that part; CHANGES-WINNER.md says what each does and how it was checked.
+
+# Stutter: a draw whose shader pipeline is still being made is left out for that frame instead of
+# freezing the game; the urgent pipeline threads run at top priority, one of them only loads.
+LARP_COMPILE_ASYNC=1
+LARP_URGENT_THREADS=1
+# Stutter, NVIDIA: every saved pipeline is loaded once into the driver's own cache at the start
+# (a list remembers which), and the state siblings of the pipelines you drew stay made.
+LARP_DRIVER_FILL=1
+LARP_KEEP_SIBLINGS=1
+# Pop-in: idle pipeline makers help with first draws in a new area; a quick pipeline load is waited
+# for up to 8 ms a frame instead of the object showing a frame late.
+LARP_URGENT_HELP=1
+LARP_ASYNC_GRACE=8
+# Black or blocky shadows, dark surfaces, NVIDIA: the game's static samplers are made first, in a
+# fixed order, so a saved pipeline reads its textures through the right ones at every start.
+LARP_SAMPLER_ORDER=1
+
+# Optional, off: with frame generation, the HUD and minimap in their own 4K layer, so generated
+# frames do not smear the rotating minimap. Costs some video memory.
+#LARP_UI_PLANE=on

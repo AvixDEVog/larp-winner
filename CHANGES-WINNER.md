@@ -1,0 +1,30 @@
+# larp-winner 1 (8 December 2026), against GIMZZY V4.0.4
+
+Each entry: what changed, the switch in `bin\extra-env.txt` (or the default in the exe), and how it
+was checked. "Measured" means bench laps and play sessions on the one build PC named in README.md.
+
+## On by default
+
+| Change | Switch | Checked |
+|---|---|---|
+| The NVIDIA driver keeps its own shader cache per exe; a saved pipeline loads in milliseconds only when that cache holds it. New code loads every saved pipeline once at the start (a list remembers which) so none is a hitch in play. | `LARP_DRIVER_FILL=1` | Measured: 67,912 pipelines filled, 5,981 of them took 30 ms or more each (each a hitch otherwise); the lap after it had 0 waits for pipelines, worst frame 43.9 ms against 55-80 ms. |
+| The state siblings of the pipelines you drew stay made after the start (same shaders, other state). | `LARP_KEEP_SIBLINGS=1` | Measured with the above. |
+| A draw whose pipeline is still being made is left out for that frame instead of freezing the game; urgent pipeline threads at top priority. These are larp's own switches, off in GIMZZY's package. | `LARP_COMPILE_ASYNC=1`, `LARP_URGENT_THREADS=1` | Measured: 8 in 10 freezes of 120 ms and more had a game thread waiting for a pipeline; none after. |
+| New code: idle pipeline makers help the urgent threads with first draws; a pipeline that loads quickly is waited for up to 8 ms a frame so the object does not show a frame late. | `LARP_URGENT_HELP=1`, `LARP_ASYNC_GRACE=8` | In use in play sessions; no A/B run of its own. |
+| The game's 25 static samplers are made first, in a fixed order, at every start. On NVIDIA a saved pipeline otherwise reads through whatever sampler sits at its saved place in that run (black or blocky shadows, dark surfaces, from the second start on). The code came with GIMZZY V4 (from DelusionFix), switched off there. | `LARP_SAMPLER_ORDER=1` | Offline: all 60,411 translated shaders of the build PC's cache use only those 25 samplers. Not yet run in game. |
+| New code: a texture slot written while its streamed texture was still loading read nothing until the game wrote it again. It is now filled by the same step that sends the texture's first levels. | in the exe; `LARP_CREATION_SLOTS=0` turns it off | Unit test; not yet run in game. The log says how many slots it filled. |
+| DLSS frame generation is not switched off and on while another program's window has the focus (it pauses by itself there). | in the exe | Code review against a session log that showed four such cycles. Not yet run in game. |
+| CPU fixes in the layer: the freed-slot cursor, the write-watch gap scan and its binary search, a half-size FFT convolver for audio. | in the exe | Bench laps. |
+| The log lists the game's own value of every known setting at the first apply. | in the exe | In use. |
+
+## Optional, off unless set
+
+- `LARP_UI_PLANE=on`: with frame generation, the HUD and minimap in their own 4K layer.
+- `LARP_SWAP_BUFFERS=2..4`, `LARP_LEGACY_MUL=near|plain`: tried, no measurable gain.
+- `LARP_FILE_PATCH_DIR=<folder>`: serves replaced pieces of the game's archives from a folder.
+- A `native` Cargo profile (the builder's own CPU): not for sharing, not used for this exe.
+
+## Not changed
+
+Everything else is GIMZZY V4.0.4 as shipped: `CHANGES.txt` is GIMZZY's list and its known issues
+still apply. The MFG Unlocker is someone else's mod and is not included, as in GIMZZY's package.

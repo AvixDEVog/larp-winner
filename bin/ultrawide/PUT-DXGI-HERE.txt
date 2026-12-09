@@ -1,0 +1,3 @@
+VI-Ultrawide (https://github.com/outcome/VI-Ultrawide) is not included.
+Picking Yes for Ultrawide in play.cmd downloads its dxgi.dll here from the author.
+Not tested with larp.

@@ -1,0 +1,21 @@
+larp-winner
+
+larp-winner is a modified version of the GIMZZY build of larp (GIMZZY V4.0.4). It says so in its
+log ("larp-winner 1 ... a modified version of the GIMZZY build"), in README.md and here. GIMZZY's
+attribution in the window title, the F10 menu, the log and COPYRIGHT-GIMZZY.txt is kept as it is.
+
+Modifications of 7-8 December 2026 (listed in CHANGES-WINNER.md) are licensed under the GNU General
+Public License, version 3 or (at your option) any later version: the same licence as larp and as
+the GIMZZY build (LICENSE.txt). Copyright in larp stays with its authors and contributors, in the
+GIMZZY modifications with GIMZZY (COPYRIGHT-GIMZZY.txt, CREDITS.txt).
+
+The source this binary was built from is in src\ of this package (the whole workspace; build with
+"cargo build --release -p larp", toolchain in src\rust-toolchain.toml).
+
+Third-party files in bin\ (NVIDIA DLSS and Streamline, AMD FidelityFX, Microsoft's D3D12 Agility
+SDK and Visual C++ runtime, SDL) are their owners', unchanged from the GIMZZY package, under the
+terms in THIRD-PARTY-NOTICES.txt and the licence files next to them.
+
+This package holds no game files. This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A
+PARTICULAR PURPOSE. See the GNU General Public License for more details.
