@@ -157,6 +157,36 @@ float4 area(Corner c) : SV_Target {
     }
     return sum / max(total, 1e-6);
 }
+// LARP Winner: one of the layer's own panels (`crate::overlay`), drawn over
+// its place in the target texel for texel. The panel's texels are display
+// colours (sRGB) already weighted by their alpha. flags & 3: 0 the target
+// takes display values as they are; 1 an HDR10 target (BT.2020 in PQ, white
+// at paper white, as `crate::hdr::pq_word` has it); 2 a float target
+// (linear).
+float4 panel(Corner c) : SV_Target {
+    float4 col = plane.Sample(stretch, c.uv);
+    uint mode = flags & 3u;
+    if (mode == 0u) return col;
+    float alpha = saturate(col.a);
+    float3 straight = saturate(col.rgb / max(alpha, 1e-4));
+    if (mode == 1u) {
+        float3 lin709 = pow(straight, 2.2);
+        float3 lin2020 = float3(
+            0.6274039 * lin709.r + 0.3292830 * lin709.g + 0.0433131 * lin709.b,
+            0.0690973 * lin709.r + 0.9195404 * lin709.g + 0.0113623 * lin709.b,
+            0.0163914 * lin709.r + 0.0880133 * lin709.g + 0.8955953 * lin709.b
+        );
+        return float4(linear_to_pq(lin2020 * paper_white_nits) * alpha, alpha);
+    }
+    float3 low = straight / 12.92;
+    float3 high = pow((straight + 0.055) / 1.055, 2.4);
+    float3 lin = float3(
+        straight.r <= 0.04045 ? low.r : high.r,
+        straight.g <= 0.04045 ? low.g : high.g,
+        straight.b <= 0.04045 ? low.b : high.b
+    );
+    return float4(lin * alpha, alpha);
+}
 "#;
 
 /// Live exposure offset in EV (`LARP_EXPOSURE`, -2.0 to +2.0, 0.0 = off), stored as f32 bits.
@@ -216,6 +246,9 @@ struct Pass {
     root: ID3D12RootSignature,
     /// By target format, blending, and area filter (else the stretch).
     made: Mutex<Vec<(i32, bool, bool, Option<ID3D12PipelineState>)>>,
+    /// LARP Winner: by target format, the pipelines that blend one of the
+    /// layer's panels over the target ([`record_panel`]).
+    panels: Mutex<Vec<(i32, Option<ID3D12PipelineState>)>>,
 }
 
 // SAFETY: D3D12 objects are free-threaded.
@@ -307,6 +340,7 @@ impl Pass {
                 next: AtomicU32::new(0),
                 root,
                 made: Mutex::default(),
+                panels: Mutex::default(),
             })
         }
     }
@@ -319,7 +353,7 @@ impl Pass {
         if let Some((_, _, _, pipeline)) = made.iter().find(|m| (m.0, m.1, m.2) == (format.0, blend, area)) {
             return pipeline.clone();
         }
-        let pipeline = match self.make(device, format, blend, area) {
+        let pipeline = match self.make(device, format, blend, if area { windows::core::s!("area") } else { windows::core::s!("texel") }) {
             Ok(pipeline) => Some(pipeline),
             Err(e) => {
                 tracing::warn!(error = %e, format = format.0, blend, area, "present planes: no pipeline to draw one, it is not shown");
@@ -330,10 +364,29 @@ impl Pass {
         pipeline
     }
 
-    fn make(&self, device: &ID3D12Device, format: DXGI_FORMAT, blend: bool, area: bool) -> windows::core::Result<ID3D12PipelineState> {
+    /// LARP Winner: the pipeline that blends a panel over a target of
+    /// `format`; none where the host refused it (said once).
+    fn panel_pipeline(&self, device: &ID3D12Device, format: DXGI_FORMAT) -> Option<ID3D12PipelineState> {
+        let mut made = self.panels.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some((_, pipeline)) = made.iter().find(|m| m.0 == format.0) {
+            return pipeline.clone();
+        }
+        let pipeline = match self.make(device, format, true, windows::core::s!("panel")) {
+            Ok(pipeline) => Some(pipeline),
+            Err(e) => {
+                tracing::warn!(error = %e, format = format.0, "the layer's panels: no pipeline to blend them with, they are shown solid");
+                None
+            }
+        };
+        made.push((format.0, pipeline.clone()));
+        pipeline
+    }
+
+    /// The pipeline of the pixel shader `entry` for a target of `format`.
+    fn make(&self, device: &ID3D12Device, format: DXGI_FORMAT, blend: bool, entry: windows::core::PCSTR) -> windows::core::Result<ID3D12PipelineState> {
         use windows::core::s;
         let vs = crate::host::compile(SOURCE, s!("corner"), s!("vs_5_1"))?;
-        let ps = crate::host::compile(SOURCE, if area { s!("area") } else { s!("texel") }, s!("ps_5_1"))?;
+        let ps = crate::host::compile(SOURCE, entry, s!("ps_5_1"))?;
         let code = |bytes: &[u8]| D3D12_SHADER_BYTECODE { pShaderBytecode: bytes.as_ptr().cast(), BytecodeLength: bytes.len() };
         let mut blending = D3D12_BLEND_DESC::default();
         blending.RenderTarget[0] = D3D12_RENDER_TARGET_BLEND_DESC {
@@ -450,6 +503,108 @@ pub(crate) fn record(
     true
 }
 
+/// LARP Winner: how a panel's display colours go into the target
+/// ([`record_panel`]): as they are, as HDR10 (PQ at a paper white in
+/// nits), or linear for a float target.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) enum PanelColours {
+    Display,
+    Hdr10(f32),
+    Linear,
+}
+
+/// LARP Winner: whether a panel can be blended over a target of `format`
+/// here: the pass and its pipeline are there (made at the first asking).
+pub(crate) fn panel_ready(device: &ID3D12Device, format: DXGI_FORMAT) -> bool {
+    pass(device).is_some_and(|pass| pass.panel_pipeline(device, format).is_some())
+}
+
+/// LARP Winner: records into `list` the draw of `panel`, a texture of
+/// `extent` readable by pixel shaders whose texels are display colours
+/// weighted by their alpha, over `extent` pixels of the target at `at`,
+/// blended by that alpha. `target` is a view of the target, a render target
+/// of `format`. Like [`record`] it sets the list's heap, root signature,
+/// pipeline, target, viewport, scissor and topology and puts none back.
+/// False if nothing was drawn.
+pub(crate) fn record_panel(
+    device: &ID3D12Device,
+    list: &ID3D12GraphicsCommandList,
+    target: D3D12_CPU_DESCRIPTOR_HANDLE,
+    format: DXGI_FORMAT,
+    panel: &ID3D12Resource,
+    at: [u32; 2],
+    extent: [u32; 2],
+    colours: PanelColours,
+) -> bool {
+    let Some(pass) = pass(device) else { return false };
+    pass.record_panel(device, list, target, format, panel, at, extent, colours)
+}
+
+impl Pass {
+    #[allow(clippy::too_many_arguments)]
+    fn record_panel(
+        &self,
+        device: &ID3D12Device,
+        list: &ID3D12GraphicsCommandList,
+        target: D3D12_CPU_DESCRIPTOR_HANDLE,
+        format: DXGI_FORMAT,
+        panel: &ID3D12Resource,
+        at: [u32; 2],
+        extent: [u32; 2],
+        colours: PanelColours,
+    ) -> bool {
+        let Some(pipeline) = self.panel_pipeline(device, format) else { return false };
+        let slot = self.next.fetch_add(1, Ordering::Relaxed) % VIEWS;
+        let view = D3D12_SHADER_RESOURCE_VIEW_DESC {
+            Format: DXGI_FORMAT_R8G8B8A8_UNORM,
+            ViewDimension: D3D12_SRV_DIMENSION_TEXTURE2D,
+            Shader4ComponentMapping: D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING,
+            Anonymous: D3D12_SHADER_RESOURCE_VIEW_DESC_0 {
+                Texture2D: D3D12_TEX2D_SRV { MostDetailedMip: 0, MipLevels: 1, ..Default::default() },
+            },
+        };
+        let cpu = D3D12_CPU_DESCRIPTOR_HANDLE { ptr: self.cpu + (slot * self.step) as usize };
+        let gpu = D3D12_GPU_DESCRIPTOR_HANDLE { ptr: self.gpu + u64::from(slot * self.step) };
+        let (white, flags) = match colours {
+            PanelColours::Display => (0.0f32, 0u32),
+            PanelColours::Hdr10(white) => (white, 1),
+            PanelColours::Linear => (0.0, 2),
+        };
+        // SAFETY: an open list; a slot of our heap; live resources and
+        // objects (the pass's own live as long as it does).
+        unsafe {
+            device.CreateShaderResourceView(panel, Some(&view), cpu);
+            crate::shows::wrote(cpu, Some(panel), "as a pass's view of a panel");
+            list.SetDescriptorHeaps(&[Some(self.views.clone())]);
+            list.SetGraphicsRootSignature(&self.root);
+            list.SetPipelineState(&pipeline);
+            list.SetGraphicsRootDescriptorTable(0, gpu);
+            let constants = [1.0f32.to_bits(), white.to_bits(), flags];
+            list.SetGraphicsRoot32BitConstants(1, constants.len() as u32, constants.as_ptr().cast(), 0);
+            list.OMSetRenderTargets(1, Some(&target), false, None);
+            // The corner shader's triangle covers the viewport, the
+            // texture once across it: a texel to a pixel.
+            list.RSSetViewports(&[D3D12_VIEWPORT {
+                TopLeftX: at[0] as f32,
+                TopLeftY: at[1] as f32,
+                Width: extent[0] as f32,
+                Height: extent[1] as f32,
+                MinDepth: 0.0,
+                MaxDepth: 1.0,
+            }]);
+            list.RSSetScissorRects(&[RECT {
+                left: at[0] as i32,
+                top: at[1] as i32,
+                right: (at[0] + extent[0]) as i32,
+                bottom: (at[1] + extent[1]) as i32,
+            }]);
+            list.IASetPrimitiveTopology(windows::Win32::Graphics::Direct3D::D3D_PRIMITIVE_TOPOLOGY(4));
+            list.DrawInstanced(3, 1, 0, 0);
+        }
+        true
+    }
+}
+
 #[cfg(test)]
 mod shader_tests {
     use windows::core::s;
@@ -457,7 +612,9 @@ mod shader_tests {
     /// The planes' shader compiles at each entry the layer uses (the speckle filter is in `texel`).
     #[test]
     fn the_planes_shader_compiles() {
-        for (entry, target) in [(s!("corner"), s!("vs_5_1")), (s!("texel"), s!("ps_5_1")), (s!("area"), s!("ps_5_1"))] {
+        for (entry, target) in
+            [(s!("corner"), s!("vs_5_1")), (s!("texel"), s!("ps_5_1")), (s!("area"), s!("ps_5_1")), (s!("panel"), s!("ps_5_1"))]
+        {
             let code = crate::host::compile(super::SOURCE, entry, target).expect("the shader compiles");
             assert!(!code.is_empty());
         }

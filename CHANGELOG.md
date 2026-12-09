@@ -38,6 +38,24 @@ below says how far the evidence goes: **played** (seen in real sessions on the b
   title; the panel's cost as one figure. Same measurements, same rows, same size. Checked: unit
   (46 tests of the touched modules) and the layout drawn again with sample, empty and extreme inputs.
   Not yet seen in game.
+- **See-through panels** (exe `1A4C033A`). The F10 menu, the compiling screen, the F9 panel and the
+  F11 dashboard let the game show through their background. New F10 setting **Panel opacity**
+  (Settings page): solid, 85%, 70% (the one unless you pick), 55%, 40%, 25%. Text, bars and lines
+  stay solid; the background close around text is darker so it reads over a bright picture, and the
+  grey labels are lighter the more shows through. `solid` is the panel exactly as before, copied
+  as before; so is every panel with `LARP_PANEL_BLEND=0`, or where the card refuses the blend.
+  How: the panel's picture goes into a small texture and is drawn over the frame, blended, by the
+  pass that already draws the game's own interface plane (`planes.rs`, one new pixel shader entry).
+  Checked: unit, and **the real draw run on Windows' software graphics device** (no game, no
+  card): filled, drawn and read back in the five back buffer formats (8-bit RGBA and BGRA, 10-bit,
+  10-bit HDR10, float), every pixel within one or two steps of the blend worked out by hand, with
+  Direct3D's debug layer on and no error. The HDR10 colours are the copy's to within two steps of
+  ten bits. Not yet seen in game. Cost, measured in an optimized test build at the 1080-line
+  scale: the dashboard's picture takes 1.3 to 1.4 ms to draw see-through against 0.53 to 0.58 ms
+  solid, twice a second; the card's cost of the blended draw is not measured.
+- **LARP Winner's own colour**: values, bars, tabs and title lines are ice blue unless you pick
+  another under F10, Menu color. GIMZZY's magenta is still there as `magenta`, and a saved choice
+  is kept. The corner panels (F9, F11) have a line of the colour along their top.
 - Not built yet: the dashboard's controls and presets (see `ROADMAP.md`).
 - **The cache folder's size is measured** once per run, five minutes in, on a low-priority thread,
   and logged (`disk cache: its size`). On the build PC: 14.8 GB in all, 60,411 translated shaders

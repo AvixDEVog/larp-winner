@@ -1471,6 +1471,56 @@ mod tests {
             picture.width,
             picture.height
         );
+        // `LARP_TEST_DASH_GLASS=<0 to 255>`: the see-through picture at that
+        // opacity, laid over a made-up backdrop (bright, middling and dark
+        // bands: not a frame of the game) with room around it.
+        if let Some(share) = std::env::var("LARP_TEST_DASH_GLASS").ok().and_then(|v| v.parse::<u8>().ok()) {
+            let seen = super::super::raster_at(&panel, look, share);
+            let (room, glass) = (40u32, seen.glass.as_ref());
+            let (width, height) = (seen.width + 2 * room, seen.height + 2 * room);
+            let mut pixels = Vec::with_capacity((width * height) as usize);
+            for y in 0..height {
+                for x in 0..width {
+                    let band = y * 3 / height;
+                    let under: [u8; 3] = match band {
+                        0 => {
+                            let t = (y * 3 * 255 / height) as u16;
+                            [(150 + t * 105 / 255) as u8, (190 + t * 65 / 255) as u8, (235 + t * 20 / 255) as u8]
+                        }
+                        1 => {
+                            if (x / 36 + y / 36) % 2 == 0 { [96, 108, 100] } else { [150, 128, 96] }
+                        }
+                        _ => {
+                            if (x % 90 < 10) && (y % 70 < 10) { [250, 236, 180] } else { [18, 22, 28] }
+                        }
+                    };
+                    let inside = (room..room + seen.width).contains(&x) && (room..room + seen.height).contains(&y);
+                    pixels.push(match (inside, glass) {
+                        (true, Some(glass)) => {
+                            let t = glass[((y - room) * seen.width + x - room) as usize];
+                            std::array::from_fn(|n| (u16::from(t[n]) + u16::from(under[n]) * (255 - u16::from(t[3])) / 255).min(255) as u8)
+                        }
+                        (true, None) => seen.pixels[((y - room) * seen.width + x - room) as usize],
+                        (false, _) => under,
+                    });
+                }
+            }
+            picture = super::super::Picture { width, height, pixels, glass: None };
+        }
+        // `LARP_TEST_DASH_ZOOM=x,y,width,height,times`: that part of the picture, each pixel `times` wide and tall.
+        if let Some(zoom) = std::env::var("LARP_TEST_DASH_ZOOM").ok() {
+            let v: Vec<u32> = zoom.split(',').filter_map(|n| n.trim().parse().ok()).collect();
+            if let [x0, y0, w, h, times] = v[..] {
+                let (w, h) = (w.min(picture.width - x0), h.min(picture.height - y0));
+                let mut pixels = Vec::with_capacity((w * h * times * times) as usize);
+                for y in 0..h * times {
+                    for x in 0..w * times {
+                        pixels.push(picture.pixels[((y0 + y / times) * picture.width + x0 + x / times) as usize]);
+                    }
+                }
+                picture = super::super::Picture { width: w * times, height: h * times, pixels, glass: None };
+            }
+        }
         std::fs::write(to, png(&picture)).expect("the picture written");
     }
 

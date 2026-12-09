@@ -54,6 +54,12 @@ The working source repository's first commit is GIMZZY V4.0.4 as shipped. There,
   `card_stood_us`), `pager.rs` (`moved`), `pipeline.rs`, `pipeline/make.rs` (`dash_counts`),
   `pipeline/blobs.rs` (`creation_times`). Every figure is a measurement; see the module's first
   comment for where each comes from and how a long frame's probable cause is said.
+- **See-through panels** (F10, Settings, Panel opacity: solid / 85% / 70% / 55% / 40% / 25%; 70% unless
+  picked; `LARP_PANEL_BLEND=0` keeps every panel solid and copied as GIMZZY has it). Files:
+  `crates/larp-gpu/src/overlay.rs` (the see-through picture beside the solid one, the darker edge
+  around text, the texture and its draw in `mod copy`), `crates/larp-gpu/src/planes.rs` (the `panel`
+  pixel shader entry and `record_panel`, on the existing planes pass), `crates/larp-game/src/settings.rs`
+  (`menu_opacity`). The colour unless picked is LARP Winner's ice blue; GIMZZY's magenta is a choice.
 
 ### Processor-side fixes
 

@@ -106,7 +106,8 @@ impl Target {
             Target::Speckle => Some("on"),
             Target::TextureCache => Some("no cap"),
             Target::Theme(0) => Some("dark"),
-            Target::Theme(_) => Some("magenta"),
+            Target::Theme(2) => Some("70%"),
+            Target::Theme(_) => Some("ice"),
             Target::FirstPerson => Some("off"),
             Target::KeyIcons => Some("keyboard"),
             Target::Switch(_, _, shown) => Some(shown),
@@ -656,7 +657,20 @@ pub const SETTINGS: &[Setting] = &[
         label: "Menu color",
         about: "Colour of the tabs, bars and values in the F10 menu, the compiling screen and the F9 panel.",
         target: Target::Theme(1),
-        choices: &[c("magenta", 0.0), c("blue", 1.0), c("cyan", 2.0), c("green", 3.0), c("red", 4.0), c("orange", 5.0), c("purple", 6.0), c("white", 7.0)],
+        // LARP Winner: ice is its own colour, the one not picked; magenta is GIMZZY's.
+        choices: &[c("ice", 0.0), c("magenta", 8.0), c("blue", 1.0), c("cyan", 2.0), c("green", 3.0), c("red", 4.0), c("orange", 5.0), c("purple", 6.0), c("white", 7.0)],
+        when: When::Now,
+        env: None,
+    },
+    // LARP Winner: how see-through the panels are. The values are places in
+    // `larp_gpu::overlay`'s list of opacities, 0 the one not picked.
+    Setting {
+        key: "menu_opacity",
+        page: Page::Settings,
+        label: "Panel opacity",
+        about: "How solid the background of the F10 menu, the compiling screen, the F9 panel and the F11 dashboard is. Lower shows more of the game through them; text keeps a darker edge so it stays readable. solid: nothing shows through.",
+        target: Target::Theme(2),
+        choices: &[c("solid", 1.0), c("85%", 2.0), c("70%", 0.0), c("55%", 3.0), c("40%", 4.0), c("25%", 5.0)],
         when: When::Now,
         env: None,
     },

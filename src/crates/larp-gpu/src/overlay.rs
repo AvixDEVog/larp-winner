@@ -7,13 +7,22 @@
 //! Drawn on the host side, at the output size, after the title's frame is
 //! copied into the swap chain's buffer.
 //!
-//! A panel is opaque. It is drawn into pixels on the processor once per
-//! change of its content, into an upload buffer of its own, and each
-//! present while it shows copies that buffer into the back buffer
-//! (`CopyTextureRegion`), on either path a picture reaches the swap chain
-//! by (`Host::present`, and frame generation's own presents). With none
+//! A panel is drawn into pixels on the processor once per change of its
+//! content, on either path a picture reaches the swap chain by
+//! (`Host::present`, and frame generation's own presents). With none
 //! shown, the present reads one flag and nothing else is done; nothing runs
 //! on the recording threads.
+//!
+//! LARP Winner: a panel is see-through unless the menu's "Panel opacity"
+//! is solid. Its background lets the frame through by the picked share;
+//! what is drawn on it (text, bars, lines) is solid, and the background
+//! close around text is made more solid so that text reads over a bright
+//! frame. The see-through picture goes into a texture of the panel's own
+//! and each present while it shows draws that over the back buffer, blended
+//! by its alpha (`crate::planes::record_panel`). A solid panel, and any
+//! panel where the host refuses the blend or `LARP_PANEL_BLEND=0`, is as
+//! GIMZZY has it: an upload buffer copied into the back buffer
+//! (`CopyTextureRegion`).
 
 pub(crate) mod dash;
 mod font;
@@ -253,15 +262,44 @@ impl Look {
 
 /// The picked background and colour, as indices into [`BACKGROUNDS`] and
 /// [`ACCENTS`]; the menu, the compiling panel and F9 are all painted with them.
-static THEME: [std::sync::atomic::AtomicUsize; 2] = [const { std::sync::atomic::AtomicUsize::new(0) }; 2];
+static THEME: [std::sync::atomic::AtomicUsize; 3] = [const { std::sync::atomic::AtomicUsize::new(0) }; 3];
+
+/// LARP Winner: how solid a panel's background is, of 255, by the picked
+/// opacity (the third look): 70 % unless another is picked, then solid,
+/// 85 %, 55 %, 40 % and 25 %.
+const OPACITY: [u8; 6] = [178, 255, 217, 140, 102, 64];
+/// LARP Winner: how solid the background right at a glyph is made, of 255,
+/// where the picked opacity is less: text keeps a darker edge to read by.
+const EDGE: u8 = 236;
+
+/// LARP Winner: how solid panels' backgrounds are now, of 255 (255: solid,
+/// nothing blended). `LARP_PANEL_BLEND=0` keeps them solid whatever is
+/// picked.
+fn opacity() -> u8 {
+    static BLEND: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    if !*BLEND.get_or_init(|| std::env::var("LARP_PANEL_BLEND").map_or(true, |v| v.trim() != "0")) {
+        return 255;
+    }
+    OPACITY[picked(2).min(OPACITY.len() - 1)]
+}
+
+/// A colour weighted by an alpha of 255, with the alpha: a see-through
+/// picture's texel.
+fn weigh(colour: [u8; 3], alpha: u8) -> [u8; 4] {
+    let of = |c: u8| ((u16::from(c) * u16::from(alpha) + 127) / 255) as u8;
+    [of(colour[0]), of(colour[1]), of(colour[2]), alpha]
+}
 
 /// dark, black, navy, purple, green, red, gray.
 const BACKGROUNDS: [[u8; 3]; 7] =
     [[15, 16, 21], [0, 0, 0], [10, 18, 40], [24, 12, 36], [10, 26, 18], [34, 10, 14], [36, 38, 42]];
-/// magenta (GIMZZY's), blue, cyan, green, red, orange, purple, white.
-const ACCENTS: [[u8; 3]; 8] = [
-    [224, 22, 128], [40, 120, 240], [0, 180, 200], [40, 180, 90],
+/// LARP Winner: ice (its own, the one unless another is picked), then
+/// GIMZZY's: blue, cyan, green, red, orange, purple, white, and magenta
+/// (GIMZZY's own first colour, kept as a choice).
+const ACCENTS: [[u8; 3]; 9] = [
+    [64, 196, 255], [40, 120, 240], [0, 180, 200], [40, 180, 90],
     [220, 50, 50], [240, 130, 20], [150, 80, 230], [190, 195, 205],
+    [224, 22, 128],
 ];
 
 /// The background choice that is the user's own picture.
@@ -269,7 +307,8 @@ const PICTURE: usize = BACKGROUNDS.len();
 /// That picture, while it is the choice; read again each time it is chosen.
 static IMAGE: Mutex<Option<picture::Image>> = Mutex::new(None);
 
-/// Sets the background (`which` 0) or the colour (1) of every panel.
+/// Sets the background (`which` 0), the colour (1) or the opacity (2, an
+/// index into [`OPACITY`]) of every panel.
 /// Choosing the picture in the menu opens a window to browse for it.
 pub fn set_theme(which: usize, index: usize) {
     let Some(slot) = THEME.get(which) else { return };
@@ -333,6 +372,19 @@ fn tone(tone: Tone) -> [u8; 3] {
     }
 }
 
+/// LARP Winner: a span's colour on a background `solid` of 255: [`tone`],
+/// but dim text is lighter the more the background lets through (towards
+/// plain text's colour, nine tenths of the way from 40 % down): over a
+/// bright frame the dim grey would not read.
+fn ink(of: Tone, solid: u8) -> [u8; 3] {
+    if of != Tone::Dim || solid == 255 {
+        return tone(of);
+    }
+    let (dim, text) = (tone(Tone::Dim), tone(Tone::Text));
+    let by = (u16::from(255 - solid) * 3 / 2).min(230);
+    std::array::from_fn(|n| (u16::from(dim[n]) + (u16::from(text[n]) - u16::from(dim[n])) * by / 255) as u8)
+}
+
 fn row_height(band: &Band, look: &Look) -> u32 {
     match band {
         Band::Title | Band::Header { .. } => TITLE_H,
@@ -373,6 +425,11 @@ pub(crate) struct Picture {
     pub(crate) width: u32,
     pub(crate) height: u32,
     pub(crate) pixels: Vec<[u8; 3]>,
+    /// LARP Winner: the same panel see-through, where it was asked for:
+    /// for each pixel its display colour weighted by its alpha, and the
+    /// alpha (R, G, B, A). `pixels` is this laid over nothing but its own
+    /// background made solid.
+    pub(crate) glass: Option<Vec<[u8; 4]>>,
 }
 
 /// LARP Winner: what a glyph covers of the picture's pixels at one size:
@@ -385,6 +442,16 @@ struct Mask {
     width: u32,
     height: u32,
     cover: Vec<f32>,
+    /// LARP Winner: `cover` in 255ths, for the see-through picture.
+    cover8: Vec<u8>,
+    /// LARP Winner: how far [`Mask::edge`] reaches past the cell on each
+    /// side, in the picture's pixels.
+    pad: u32,
+    /// LARP Winner: for each pixel of the cell and `pad` around it (rows of
+    /// `width + 2 * pad`), how close it is to the glyph, 0 to 255: the
+    /// cover of the pixels within `pad` of it, each less by its distance. A
+    /// see-through panel's background is made more solid by it.
+    edge: Vec<u8>,
 }
 
 impl Mask {
@@ -401,7 +468,28 @@ impl Mask {
                 cover.push(Mask::cover_at(&glyph, u0, u1, v0, v1));
             }
         }
-        Mask { width, height, cover }
+        // Two of the glyph's pixels around it, in the picture's.
+        let pad = (2.0 * k).ceil().clamp(1.0, 8.0) as u32;
+        let (wide, tall) = (width + 2 * pad, height + 2 * pad);
+        let reach = pad as i32;
+        let mut edge = vec![0u8; (wide * tall) as usize];
+        for y in 0..height as i32 {
+            for x in 0..width as i32 {
+                let c = cover[(y * width as i32 + x) as usize];
+                if c <= 0.0 {
+                    continue;
+                }
+                for dy in -reach..=reach {
+                    for dx in -reach..=reach {
+                        let near = c * (1.0 - ((dx * dx + dy * dy) as f32).sqrt() / (pad + 2) as f32).max(0.0);
+                        let at = ((y + dy + reach) * wide as i32 + x + dx + reach) as usize;
+                        edge[at] = edge[at].max((near * 255.0).round() as u8);
+                    }
+                }
+            }
+        }
+        let cover8 = cover.iter().map(|&c| (c * 255.0).round() as u8).collect();
+        Mask { width, height, cover, cover8, pad, edge }
     }
 
     /// The share of the picture's pixel that spans `u0..u1` by `v0..v1`
@@ -516,28 +604,55 @@ fn rounded(fill: &mut impl FnMut(u32, u32, u32, u32, [u8; 3]), x0: u32, y0: u32,
 /// text keeps its shape at a scale that is not whole; at a whole scale
 /// every pixel is covered wholly or not at all.
 fn raster(panel: &Panel, look: Look) -> Picture {
+    raster_at(panel, look, opacity())
+}
+
+/// [`raster`] with the background `solid` of 255: under 255 the picture has
+/// its see-through form too ([`Picture::glass`]), and dim text is lighter
+/// ([`ink`]); `pixels` is then that picture over its own background made
+/// solid. At 255 it is the panel as GIMZZY draws it.
+fn raster_at(panel: &Panel, look: Look, solid: u8) -> Picture {
     let (w, h) = size(panel, &look);
     let px = |v: u32| look.px(v);
     let (width, height) = (px(w).max(1), px(h).max(1));
     let one = px(1).max(1);
     let mut pixels = vec![shade(0); (width * height) as usize];
+    let mut pictured = false;
     if let Some(image) = IMAGE.lock().unwrap_or_else(|e| e.into_inner()).as_ref()
     {
+        pictured = true;
         for (at, pixel) in pixels.iter_mut().enumerate() {
             let under = image.fit(at as u32 % width, at as u32 / width, width, height);
             // Low bits dropped: fewer colours for the HDR encoder to work out.
             *pixel = std::array::from_fn(|n| ((u16::from(under[n]) * 45 + u16::from(pixel[n]) * 55) / 100) as u8 & 0xFC);
         }
     }
+    // LARP Winner: the see-through picture, made beside the solid one: the
+    // background by the picked share, what is drawn on it solid.
+    let mut glass: Option<Vec<[u8; 4]>> = (solid < 255).then(|| {
+        if pictured { pixels.iter().map(|&c| weigh(c, solid)).collect() } else { vec![weigh(shade(0), solid); pixels.len()] }
+    });
+    // Set while what is filled is background of another shade (a title's
+    // band, the selected row): as see-through as the background is.
+    let surface = std::cell::Cell::new(false);
     let mut fill = |x0: u32, y0: u32, x1: u32, y1: u32, colour: [u8; 3]| {
         let (x0, x1) = (x0.min(width), x1.min(width));
         for y in y0..y1.min(height) {
             let row = (y * width) as usize;
             if x0 < x1 {
                 pixels[row + x0 as usize..row + x1 as usize].fill(colour);
+                if let Some(glass) = glass.as_mut() {
+                    let texel = if surface.get() { weigh(colour, solid) } else { weigh(colour, 255) };
+                    glass[row + x0 as usize..row + x1 as usize].fill(texel);
+                }
             }
         }
     };
+    if !look.border {
+        // LARP Winner: a panel with no line around it has the picked colour
+        // along its top, as a title's band has.
+        fill(0, 0, width, px(2).max(1), accent());
+    }
     if look.border {
         fill(0, 0, width, one, shade(30));
         fill(0, height - one, width, height, shade(30));
@@ -553,11 +668,15 @@ fn raster(panel: &Panel, look: Look) -> Picture {
         let (y0, y1) = (px(y), px(y + rh));
         match &row.band {
             Band::Title => {
+                surface.set(true);
                 fill(one, y0, width - one, y1, shade(9));
+                surface.set(false);
                 fill(one, y0, width - one, y0 + px(3), accent());
             }
             Band::Header { column, width: columns, lit } => {
+                surface.set(true);
                 fill(one, y0, width - one, y1, shade(9));
+                surface.set(false);
                 fill(one, y0, width - one, y0 + px(3), accent());
                 let left = px(look.margin + u32::from(*column) * CELL_W);
                 let right = px(look.margin + u32::from(*column + *columns) * CELL_W);
@@ -570,7 +689,9 @@ fn raster(panel: &Panel, look: Look) -> Picture {
             }
             Band::Selected => {
                 let (left, right) = (px(look.margin / 2), width - px(look.margin / 2));
+                surface.set(true);
                 rounded(&mut fill, left, y0, right, y1, px(7), shade(22));
+                surface.set(false);
                 fill(left, y0 + px(5), left + px(4), y1 - px(5), accent());
             }
             Band::Rule => {
@@ -625,7 +746,7 @@ fn raster(panel: &Panel, look: Look) -> Picture {
                 (true, _) => (1, first + 14),
                 (false, _) => (1, first),
             };
-            texts.push((u32::from(span.column), at, big, span.text.as_str(), tone(span.tone)));
+            texts.push((u32::from(span.column), at, big, span.text.as_str(), ink(span.tone, solid)));
         }
         y += rh;
     }
@@ -633,6 +754,9 @@ fn raster(panel: &Panel, look: Look) -> Picture {
     if masks.len() > MASKS_MOST {
         masks.clear();
     }
+    // Each glyph's place: its left and top before scaling, its size, the
+    // character and its colour.
+    let mut glyphs: Vec<(u32, u32, u32, char, [u8; 3])> = Vec::new();
     for (column, top, big, text, colour) in texts {
         for (i, c) in text.chars().enumerate() {
             let column = column + i as u32 * big;
@@ -642,13 +766,51 @@ fn raster(panel: &Panel, look: Look) -> Picture {
             if c == ' ' {
                 continue;
             }
-            let left = look.margin + column * CELL_W + big;
-            // The picture's pixels for one of the glyph's.
-            let k = look.scale * big as f32;
             // LARP Winner: the glyph's cover of the picture's pixels at this
             // size, worked out once and kept ([`Mask`]): a panel has over a
             // thousand glyphs and is drawn anew several times a second.
-            let mask = masks.entry((c, k.to_bits())).or_insert_with(|| Mask::of(c, k));
+            let k = look.scale * big as f32;
+            masks.entry((c, k.to_bits())).or_insert_with(|| Mask::of(c, k));
+            glyphs.push((look.margin + column * CELL_W + big, top, big, c, colour));
+        }
+    }
+    // LARP Winner: a see-through background is made more solid close around
+    // each glyph, before the glyphs are laid down (`pixels` still holds the
+    // background's own colour there; what is solid already stays).
+    if let Some(glass) = glass.as_mut().filter(|_| solid < EDGE) {
+        // The plain background at each alpha, worked out once: most of what
+        // is made more solid is that.
+        let plain = shade(0);
+        let plains: [[u8; 4]; 256] = std::array::from_fn(|alpha| weigh(plain, alpha as u8));
+        for &(left, top, big, c, _) in &glyphs {
+            let Some(mask) = masks.get(&(c, (look.scale * big as f32).to_bits())) else { continue };
+            let wide = (mask.width + 2 * mask.pad) as usize;
+            let tall = mask.edge.len() / wide;
+            // The edge's left and top in the picture, which they may be before.
+            let (x0, y0) = (i64::from(px(left)) - i64::from(mask.pad), i64::from(px(top)) - i64::from(mask.pad));
+            let (first, past) = ((-x0).max(0) as usize, (i64::from(width) - x0).clamp(0, wide as i64) as usize);
+            if first >= past {
+                continue;
+            }
+            for ey in (-y0).max(0) as usize..(i64::from(height) - y0).clamp(0, tall as i64) as usize {
+                let edges = &mask.edge[ey * wide + first..ey * wide + past];
+                let at = (y0 + ey as i64) as usize * width as usize + (x0 + first as i64) as usize;
+                let (texels, unders) = (&mut glass[at..at + edges.len()], &pixels[at..at + edges.len()]);
+                for ((texel, &near), &under) in texels.iter_mut().zip(edges).zip(unders) {
+                    // (Where two glyphs' edges meet, the second starts from what the first left.)
+                    if near != 0 && texel[3] < EDGE {
+                        let to = texel[3] + ((u16::from(EDGE - texel[3]) * u16::from(near) + 127) / 255) as u8;
+                        *texel = if under == plain { plains[usize::from(to)] } else { weigh(under, to) };
+                    }
+                }
+            }
+        }
+    }
+    {
+        for (left, top, big, c, colour) in glyphs {
+            // The picture's pixels for one of the glyph's.
+            let k = look.scale * big as f32;
+            let Some(mask) = masks.get(&(c, k.to_bits())) else { continue };
             let (x0, y0) = (px(left), px(top));
             // The tests' other way to the same pixels: each pixel's cover
             // worked out where it stands, as before the masks were kept.
@@ -685,6 +847,14 @@ fn raster(panel: &Panel, look: Look) -> Picture {
                         pixels[at] = std::array::from_fn(|n| {
                             (f32::from(under[n]) + (f32::from(colour[n]) - f32::from(under[n])) * cover).round() as u8
                         });
+                        if let Some(glass) = glass.as_mut() {
+                            // The glyph, solid, over what is there by its cover, in 255ths.
+                            let by = i32::from(mask.cover8[((y - y0) * mask.width + x - x0) as usize]);
+                            let (under, over) = (glass[at], [colour[0], colour[1], colour[2], 255]);
+                            glass[at] = std::array::from_fn(|n| {
+                                (i32::from(under[n]) + ((i32::from(over[n]) - i32::from(under[n])) * by + 127).div_euclid(255)) as u8
+                            });
+                        }
                     }
                 }
             }
@@ -694,6 +864,7 @@ fn raster(panel: &Panel, look: Look) -> Picture {
         width,
         height,
         pixels,
+        glass,
     }
 }
 
@@ -823,11 +994,25 @@ unsafe fn encode_with_pq(picture: &Picture, texel: Texel, pq: Option<f32>, to: *
     }
 }
 
+/// LARP Winner: writes a see-through picture's texels (`glass`, `width` to
+/// a row) into `to`, rows `pitch` bytes apart, as R8G8B8A8: display colours
+/// weighted by their alpha, which the draw's shader makes the target's.
+///
+/// # Safety
+/// `to` must be writable for `pitch` bytes for each row of `glass`, and
+/// `pitch` at least `4 * width`.
+pub(crate) unsafe fn encode_glass(glass: &[[u8; 4]], width: u32, to: *mut u8, pitch: usize) {
+    for (y, row) in glass.chunks_exact(width as usize).enumerate() {
+        // SAFETY: inside the caller's rows; a texel is four bytes.
+        unsafe { std::ptr::copy_nonoverlapping(row.as_ptr().cast::<u8>(), to.add(y * pitch), row.len() * 4) };
+    }
+}
+
 /// The panel to draw at `place`: its number, its picture and the look it
 /// was drawn with (`look_of` gives it, or none if the panel does not fit),
 /// unless it is the one numbered `drawn`. Drawn outside the place's lock,
-/// which [`show`] takes.
-fn picture(place: Place, drawn: u64, look_of: impl FnOnce(&Panel) -> Option<Look>) -> Option<(u64, Picture, Look)> {
+/// which [`show`] takes, its background `solid` of 255.
+fn picture(place: Place, drawn: u64, solid: u8, look_of: impl FnOnce(&Panel) -> Option<Look>) -> Option<(u64, Picture, Look)> {
     let (number, panel) = {
         let panel = SLOTS[place as usize].panel.lock().unwrap_or_else(|e| e.into_inner());
         let (number, panel) = panel.as_ref()?;
@@ -837,7 +1022,7 @@ fn picture(place: Place, drawn: u64, look_of: impl FnOnce(&Panel) -> Option<Look
         (*number, panel.clone())
     };
     let look = look_of(&panel)?;
-    Some((number, raster(&panel, look), look))
+    Some((number, raster_at(&panel, look, solid), look))
 }
 
 pub(crate) use copy::record;
@@ -886,14 +1071,17 @@ mod button_tests {
     }
 }
 
-/// The copy of the drawn panel into the back buffer (D3D12).
+/// The drawn panel into the back buffer (D3D12): copied, or where it is
+/// see-through drawn over it.
 mod copy {
     use std::sync::Mutex;
 
     use windows::Win32::Graphics::Direct3D12::*;
     use windows::Win32::Graphics::Dxgi::Common::*;
 
-    use super::{Look, PLACES, Panel, Place, SLOTS, Texel, encode, picture, right_look, scale, size};
+    use super::{Look, PLACES, Panel, Place, SLOTS, Texel, encode, encode_glass, picture, right_look, scale, size};
+    use crate::host::transition;
+    use crate::planes::PanelColours;
 
     /// A place's drawn panel: an upload buffer laid out as a texture of the
     /// back buffer's format, for one output, and the number of the panel in
@@ -901,7 +1089,12 @@ mod copy {
     /// on with the lists that copy from it.
     struct Drawn {
         output: (u32, u32, i32),
+        /// LARP Winner: how solid its background was drawn, of 255; 255
+        /// where it is copied.
+        solid: u8,
         buffer: Option<(ID3D12Resource, D3D12_PLACED_SUBRESOURCE_FOOTPRINT)>,
+        /// LARP Winner: the see-through panel, where it is drawn, not copied.
+        glass: Option<Glass>,
         number: u64,
         /// How far the picture stands in from the output's edges (the
         /// corner's panel).
@@ -909,6 +1102,112 @@ mod copy {
         /// The scale it was drawn at.
         scale: f32,
     }
+
+    /// LARP Winner: a see-through panel's texture, R8G8B8A8 of the panel's
+    /// size: display colours weighted by their alpha. Between lists it
+    /// rests readable by pixel shaders; a list that fills it takes it to a
+    /// copy's destination and back.
+    pub(super) struct Glass {
+        pub(super) texture: ID3D12Resource,
+        pub(super) width: u32,
+        pub(super) height: u32,
+    }
+
+    impl Glass {
+        pub(super) fn new(device: &ID3D12Device, width: u32, height: u32) -> windows::core::Result<Glass> {
+            let heap = D3D12_HEAP_PROPERTIES { Type: D3D12_HEAP_TYPE_DEFAULT, ..Default::default() };
+            let desc = D3D12_RESOURCE_DESC {
+                Dimension: D3D12_RESOURCE_DIMENSION_TEXTURE2D,
+                Width: u64::from(width),
+                Height: height,
+                DepthOrArraySize: 1,
+                MipLevels: 1,
+                Format: DXGI_FORMAT_R8G8B8A8_UNORM,
+                SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
+                ..Default::default()
+            };
+            let mut texture: Option<ID3D12Resource> = None;
+            // SAFETY: plain object creation; the descriptions live through the call.
+            unsafe {
+                device.CreateCommittedResource(
+                    &heap,
+                    D3D12_HEAP_FLAG_NONE,
+                    &desc,
+                    D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE,
+                    None,
+                    &mut texture,
+                )?;
+            }
+            Ok(Glass { texture: texture.ok_or_else(windows::core::Error::empty)?, width, height })
+        }
+
+        /// Records into `list` the filling of the texture from `buffer`,
+        /// which holds its texels at `footprint` ([`encode_glass`]).
+        ///
+        /// # Safety
+        /// `list` is open; the texture rests readable; the caller keeps
+        /// `buffer` and the texture until the list has run.
+        pub(super) unsafe fn fill(
+            &self,
+            list: &ID3D12GraphicsCommandList,
+            buffer: &ID3D12Resource,
+            footprint: &D3D12_PLACED_SUBRESOURCE_FOOTPRINT,
+        ) {
+            let (readable, written) = (D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_COPY_DEST);
+            let from = D3D12_TEXTURE_COPY_LOCATION {
+                // SAFETY: a borrowed pointer the location never releases.
+                pResource: unsafe { std::mem::transmute_copy(buffer) },
+                Type: D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT,
+                Anonymous: D3D12_TEXTURE_COPY_LOCATION_0 { PlacedFootprint: *footprint },
+            };
+            let to = D3D12_TEXTURE_COPY_LOCATION {
+                // SAFETY: as above.
+                pResource: unsafe { std::mem::transmute_copy(&self.texture) },
+                Type: D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX,
+                Anonymous: D3D12_TEXTURE_COPY_LOCATION_0 { SubresourceIndex: 0 },
+            };
+            // SAFETY: the caller's; the footprint is the texture's size.
+            unsafe {
+                list.ResourceBarrier(&[transition(&self.texture, readable, written)]);
+                list.CopyTextureRegion(&to, 0, 0, 0, &from, None);
+                list.ResourceBarrier(&[transition(&self.texture, written, readable)]);
+            }
+        }
+
+        /// Records into `list` the draw of the texture over `back` at `at`,
+        /// blended by its alpha. `back` comes and is left a copy's
+        /// destination; `target` is a view of it as a render target of
+        /// `format`. False if nothing was drawn (the host has no pipeline).
+        ///
+        /// # Safety
+        /// `list` is open; `back` is a copy's destination and holds the
+        /// texture's size at `at`; the caller keeps the texture until the
+        /// list has run.
+        pub(super) unsafe fn draw(
+            &self,
+            device: &ID3D12Device,
+            list: &ID3D12GraphicsCommandList,
+            back: &ID3D12Resource,
+            target: D3D12_CPU_DESCRIPTOR_HANDLE,
+            format: DXGI_FORMAT,
+            at: [u32; 2],
+            colours: PanelColours,
+        ) -> bool {
+            let (copied, drawn) = (D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_RENDER_TARGET);
+            // SAFETY: the caller's.
+            unsafe {
+                list.ResourceBarrier(&[transition(back, copied, drawn)]);
+                let drew =
+                    crate::planes::record_panel(device, list, target, format, &self.texture, at, [self.width, self.height], colours);
+                list.ResourceBarrier(&[transition(back, drawn, copied)]);
+                drew
+            }
+        }
+    }
+
+    /// LARP Winner: set once the host refused a see-through panel's
+    /// texture: panels are solid from then on.
+    static NO_GLASS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
     /// Between the corner's panel and the output's edges, before scaling.
     const CORNER_INSET: u32 = 16;
@@ -952,15 +1251,15 @@ mod copy {
         height: u32,
     ) -> Option<Vec<ID3D12Resource>> {
         let texel = texel(format)?;
-        let buffers: Vec<ID3D12Resource> = PLACES
-            .iter()
-            .filter(|&&place| SLOTS[place as usize].shown.load(std::sync::atomic::Ordering::Acquire))
-            .filter_map(|&place| record_one(host, list, back, format, texel, width, height, place))
-            .collect();
-        (!buffers.is_empty()).then_some(buffers)
+        let mut kept: Vec<ID3D12Resource> = Vec::new();
+        for &place in PLACES.iter().filter(|&&place| SLOTS[place as usize].shown.load(std::sync::atomic::Ordering::Acquire)) {
+            record_one(host, list, back, format, texel, width, height, place, &mut kept);
+        }
+        (!kept.is_empty()).then_some(kept)
     }
 
-    /// [`record`] for the panel at `place`.
+    /// [`record`] for the panel at `place`: what the list reads is put into
+    /// `kept`, which the caller keeps until the list has run.
     #[allow(clippy::too_many_arguments)]
     fn record_one(
         host: &crate::host::Host,
@@ -971,13 +1270,27 @@ mod copy {
         width: u32,
         height: u32,
         place: Place,
-    ) -> Option<ID3D12Resource> {
+        kept: &mut Vec<ID3D12Resource>,
+    ) -> Option<()> {
         let mut drawn = DRAWN[place as usize].lock().unwrap_or_else(|e| e.into_inner());
         let output = (width, height, format.0);
-        if drawn.as_ref().is_some_and(|d| d.output != output) {
-            *drawn = None;
+        // LARP Winner: see-through where it is picked and the host can blend
+        // a panel over this output; else solid, copied as before.
+        let picked = super::opacity();
+        let solid = if picked < 255
+            && !NO_GLASS.load(std::sync::atomic::Ordering::Relaxed)
+            && crate::planes::panel_ready(&host.device, format)
+        {
+            picked
+        } else {
+            255
+        };
+        if let Some(old) = drawn.take_if(|d| d.output != output || d.solid != solid) {
+            // A list still on its way may read what it was drawn from.
+            kept.extend(old.buffer.map(|b| b.0));
+            kept.extend(old.glass.map(|g| g.texture));
         }
-        let d = drawn.get_or_insert_with(|| Drawn { output, buffer: None, number: 0, inset: 0, scale: 0.0 });
+        let d = drawn.get_or_insert_with(|| Drawn { output, solid, buffer: None, glass: None, number: 0, inset: 0, scale: 0.0 });
         let look_of = |panel: &Panel| match place {
             Place::Middle => {
                 let s = scale(panel, width, height);
@@ -991,24 +1304,64 @@ mod copy {
             Place::Right => right_look(panel, corner_scale(height), CORNER_INSET, width, height),
         };
         let began = std::time::Instant::now();
-        if let Some((number, picture, look)) = picture(place, d.number, look_of) {
-            let pitch = (picture.width as u64 * texel.bytes() as u64)
-                .next_multiple_of(u64::from(D3D12_TEXTURE_DATA_PITCH_ALIGNMENT));
-            let (resource, data) = host.upload_buffer(crate::hostmem::Pool::Upload, pitch * u64::from(picture.height))?;
+        if let Some((number, picture, look)) = picture(place, d.number, solid, look_of) {
+            // LARP Winner: the see-through picture's texture, the one there
+            // if it has the picture's size, else a new one.
+            let glass = picture.glass.as_deref().and_then(|texels| {
+                let fits = |g: &Glass| (g.width, g.height) == (picture.width, picture.height);
+                let glass = match d.glass.take_if(|g| fits(g)) {
+                    Some(glass) => Some(glass),
+                    None => match Glass::new(&host.device, picture.width, picture.height) {
+                        Ok(glass) => Some(glass),
+                        Err(e) => {
+                            tracing::warn!(error = %e, "the layer's panels: no texture for a see-through one, they are shown solid");
+                            NO_GLASS.store(true, std::sync::atomic::Ordering::Relaxed);
+                            None
+                        }
+                    },
+                };
+                glass.map(|glass| (glass, texels))
+            });
+            // (The one before, of another size, until the lists that draw it have run.)
+            kept.extend(d.glass.take().map(|g| g.texture));
+            let bytes = if glass.is_some() { 4 } else { texel.bytes() as u64 };
+            let pitch = (picture.width as u64 * bytes).next_multiple_of(u64::from(D3D12_TEXTURE_DATA_PITCH_ALIGNMENT));
+            let Some((resource, data)) = host.upload_buffer(crate::hostmem::Pool::Upload, pitch * u64::from(picture.height)) else {
+                // The texture is kept for the next present's try.
+                d.glass = glass.map(|g| g.0);
+                return None;
+            };
             let footprint = D3D12_PLACED_SUBRESOURCE_FOOTPRINT {
                 Offset: 0,
                 Footprint: D3D12_SUBRESOURCE_FOOTPRINT {
-                    Format: format,
+                    Format: if glass.is_some() { DXGI_FORMAT_R8G8B8A8_UNORM } else { format },
                     Width: picture.width,
                     Height: picture.height,
                     Depth: 1,
                     RowPitch: pitch as u32,
                 },
             };
-            // SAFETY: the new buffer, mapped, is `pitch` bytes a row for the
-            // picture's rows, and nothing reads it yet.
-            unsafe { encode(&picture, texel, data, pitch as usize) };
-            d.buffer = Some((resource, footprint));
+            match glass {
+                Some((glass, texels)) => {
+                    // SAFETY: the new buffer, mapped, is `pitch` bytes a row
+                    // for the picture's rows, and nothing reads it yet; an
+                    // open list; the texture rests readable; both are kept
+                    // until the list has run.
+                    unsafe {
+                        encode_glass(texels, picture.width, data, pitch as usize);
+                        glass.fill(list, &resource, &footprint);
+                    }
+                    kept.push(resource);
+                    kept.extend(d.buffer.take().map(|b| b.0));
+                    d.glass = Some(glass);
+                }
+                None => {
+                    // SAFETY: the new buffer, mapped, is `pitch` bytes a row for the
+                    // picture's rows, and nothing reads it yet.
+                    unsafe { encode(&picture, texel, data, pitch as usize) };
+                    d.buffer = Some((resource, footprint));
+                }
+            }
             d.number = number;
             d.scale = look.scale;
             d.inset = if place == Place::Middle { 0 } else { look.px(CORNER_INSET) };
@@ -1016,21 +1369,42 @@ mod copy {
                 super::dash::drawn_in(began.elapsed());
             }
         }
-        let (buffer, footprint) = d.buffer.as_ref()?;
-        let f = footprint.Footprint;
+        let (wide, tall) = match (&d.glass, &d.buffer) {
+            (Some(glass), _) => (glass.width, glass.height),
+            (None, Some((_, footprint))) => (footprint.Footprint.Width, footprint.Footprint.Height),
+            (None, None) => return None,
+        };
         let inset = d.inset;
-        if f.Width + inset > width || f.Height + inset > height {
+        if wide + inset > width || tall + inset > height {
             return None;
         }
         let (x, y) = match place {
-            Place::Middle => ((width - f.Width) / 2, (height - f.Height) / 2),
+            Place::Middle => ((width - wide) / 2, (height - tall) / 2),
             Place::Corner => (inset, inset),
-            Place::Top => ((width - f.Width) / 2, inset),
-            Place::Right => (width - f.Width - inset, inset),
+            Place::Top => ((width - wide) / 2, inset),
+            Place::Right => (width - wide - inset, inset),
         };
         if place == Place::Middle {
             *super::PLACED_AT.lock().unwrap_or_else(|e| e.into_inner()) = Some((x, y, d.scale, width, height));
         }
+        if let Some(glass) = d.glass.as_ref() {
+            // As `encode` has the colours for the copy: PQ at paper white in
+            // ten bits on an HDR10 output, linear in the float format, else
+            // display values as they are.
+            let colours = match texel {
+                Texel::Rgb10a2 if crate::hdr::hdr_active() => PanelColours::Hdr10(crate::hdr::paper_white()),
+                Texel::Rgba16f => PanelColours::Linear,
+                _ => PanelColours::Display,
+            };
+            let target = host.rtv(0, Some(back), None);
+            // SAFETY: an open list; the back buffer is a copy destination
+            // and holds the panel at (x, y); the texture is kept until the
+            // list has run.
+            unsafe { glass.draw(&host.device, list, back, target, format, [x, y], colours) };
+            kept.push(glass.texture.clone());
+            return Some(());
+        }
+        let (buffer, footprint) = d.buffer.as_ref()?;
         let from = D3D12_TEXTURE_COPY_LOCATION {
             // SAFETY: a borrowed pointer the location never releases.
             pResource: unsafe { std::mem::transmute_copy(buffer) },
@@ -1047,7 +1421,504 @@ mod copy {
         // holds the footprint at (x, y); the caller keeps the buffer until
         // the list has run.
         unsafe { list.CopyTextureRegion(&to, x, y, 0, &from, None) };
-        Some(buffer.clone())
+        kept.push(buffer.clone());
+        Some(())
+    }
+
+    /// LARP Winner: the see-through panel's own lists run for real, on the
+    /// system's software device (WARP), with no game and no card of the
+    /// PC's: the texture is filled, drawn over a target in each back buffer
+    /// format, and the target read back.
+    #[cfg(test)]
+    mod tests {
+        use windows::Win32::Graphics::Direct3D::D3D_FEATURE_LEVEL_11_0;
+        use windows::Win32::Graphics::Direct3D12::*;
+        use windows::Win32::Graphics::Dxgi::Common::*;
+        use windows::Win32::Graphics::Dxgi::*;
+        use windows::core::Interface;
+
+        use super::super::{Picture, Texel, encode_glass, encode_with_pq, weigh};
+        use super::{Glass, PanelColours, texel, transition};
+
+        struct Rig {
+            device: ID3D12Device,
+            queue: ID3D12CommandQueue,
+            allocator: ID3D12CommandAllocator,
+            list: ID3D12GraphicsCommandList,
+            fence: ID3D12Fence,
+            done: u64,
+        }
+
+        impl Rig {
+            /// None where the system has no software device.
+            fn new() -> Option<Rig> {
+                // SAFETY: plain object creation.
+                unsafe {
+                    // The debug layer where the system has it: a list that
+                    // uses a resource in a wrong state is then an error.
+                    let mut layer: Option<ID3D12Debug> = None;
+                    if D3D12GetDebugInterface(&mut layer).is_ok() {
+                        layer.iter().for_each(|l| l.EnableDebugLayer());
+                    }
+                    let factory: IDXGIFactory4 = CreateDXGIFactory2(DXGI_CREATE_FACTORY_FLAGS(0)).ok()?;
+                    let adapter: IDXGIAdapter = factory.EnumWarpAdapter().ok()?;
+                    let mut device: Option<ID3D12Device> = None;
+                    D3D12CreateDevice(&adapter, D3D_FEATURE_LEVEL_11_0, &mut device).ok()?;
+                    let device = device?;
+                    let kind = D3D12_COMMAND_LIST_TYPE_DIRECT;
+                    let queue: ID3D12CommandQueue =
+                        device.CreateCommandQueue(&D3D12_COMMAND_QUEUE_DESC { Type: kind, ..Default::default() }).ok()?;
+                    let allocator: ID3D12CommandAllocator = device.CreateCommandAllocator(kind).ok()?;
+                    let list: ID3D12GraphicsCommandList = device.CreateCommandList(0, kind, &allocator, None).ok()?;
+                    let fence: ID3D12Fence = device.CreateFence(0, D3D12_FENCE_FLAG_NONE).ok()?;
+                    Some(Rig { device, queue, allocator, list, fence, done: 0 })
+                }
+            }
+
+            /// Runs what the list holds, to its end, and opens it again.
+            fn run(&mut self) {
+                // SAFETY: our own list, queue and fence.
+                unsafe {
+                    self.list.Close().expect("the list closes");
+                    self.queue.ExecuteCommandLists(&[Some(self.list.cast().expect("a list"))]);
+                    self.done += 1;
+                    self.queue.Signal(&self.fence, self.done).expect("a signal");
+                    let began = std::time::Instant::now();
+                    while self.fence.GetCompletedValue() < self.done {
+                        assert!(began.elapsed().as_secs() < 30, "the list did not finish");
+                        std::thread::sleep(std::time::Duration::from_millis(1));
+                    }
+                    self.allocator.Reset().expect("the allocator resets");
+                    self.list.Reset(&self.allocator, None).expect("the list opens");
+                }
+            }
+
+            /// A buffer of `size` bytes in a heap of `kind`, mapped.
+            fn buffer(&self, kind: D3D12_HEAP_TYPE, size: u64) -> (ID3D12Resource, *mut u8) {
+                let heap = D3D12_HEAP_PROPERTIES { Type: kind, ..Default::default() };
+                let desc = D3D12_RESOURCE_DESC {
+                    Dimension: D3D12_RESOURCE_DIMENSION_BUFFER,
+                    Width: size,
+                    Height: 1,
+                    DepthOrArraySize: 1,
+                    MipLevels: 1,
+                    SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
+                    Layout: D3D12_TEXTURE_LAYOUT_ROW_MAJOR,
+                    ..Default::default()
+                };
+                let mut buffer: Option<ID3D12Resource> = None;
+                let mut data = std::ptr::null_mut();
+                // SAFETY: plain creation and mapping.
+                unsafe {
+                    self.device
+                        .CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE, &desc, D3D12_RESOURCE_STATE_GENERIC_READ, None, &mut buffer)
+                        .expect("a buffer");
+                    let buffer = buffer.expect("a buffer");
+                    buffer.Map(0, None, Some(&mut data)).expect("mapped");
+                    (buffer, data.cast())
+                }
+            }
+
+            /// What the debug layer holds against the lists run so far.
+            fn errors(&self) -> Vec<String> {
+                let Ok(queue) = self.device.cast::<ID3D12InfoQueue>() else { return Vec::new() };
+                let mut errors = Vec::new();
+                // SAFETY: each message read into a buffer of the size the queue reports.
+                unsafe {
+                    for i in 0..queue.GetNumStoredMessages() {
+                        let mut size = 0;
+                        if queue.GetMessage(i, None, &mut size).is_err() || size == 0 {
+                            continue;
+                        }
+                        let mut buffer = vec![0u64; size.div_ceil(8)];
+                        let message = buffer.as_mut_ptr().cast::<D3D12_MESSAGE>();
+                        if queue.GetMessage(i, Some(message), &mut size).is_ok() {
+                            let m = &*message;
+                            if m.Severity.0 <= D3D12_MESSAGE_SEVERITY_ERROR.0 {
+                                let text = std::slice::from_raw_parts(m.pDescription, m.DescriptionByteLength);
+                                errors.push(String::from_utf8_lossy(text).trim_end_matches('\0').to_string());
+                            }
+                        }
+                    }
+                }
+                errors
+            }
+        }
+
+        const TARGET: (u32, u32) = (40, 20);
+        const PANEL: (u32, u32) = (8, 4);
+        /// What the target holds before a panel is drawn: a display colour.
+        const UNDER: [u8; 3] = [200, 120, 40];
+
+        /// An IEEE half as an f32 (normal values and zero).
+        fn unhalf(h: u16) -> f32 {
+            let (exp, frac) = (i32::from(h >> 10 & 0x1F), f32::from(h & 0x3FF) / 1024.0);
+            if exp == 0 { 0.0 } else { (1.0 + frac) * 2f32.powi(exp - 15) }
+        }
+
+        /// A read back texel of `texel`'s layout as red, green and blue, 0 to 1 (or linear light).
+        fn colour_of(bytes: &[u8], layout: Texel) -> [f32; 3] {
+            match layout {
+                Texel::Rgba8 => [bytes[0], bytes[1], bytes[2]].map(|v| f32::from(v) / 255.0),
+                Texel::Bgra8 => [bytes[2], bytes[1], bytes[0]].map(|v| f32::from(v) / 255.0),
+                Texel::Rgb10a2 => {
+                    let v = u32::from_le_bytes(bytes[..4].try_into().unwrap());
+                    [v & 1023, v >> 10 & 1023, v >> 20 & 1023].map(|c| c as f32 / 1023.0)
+                }
+                Texel::Rgba16f => [0, 2, 4].map(|at| unhalf(u16::from_le_bytes([bytes[at], bytes[at + 1]]))),
+            }
+        }
+
+        /// What the panel's shader makes of a see-through texel: its colour
+        /// in the target's terms, weighted by its alpha, and the alpha.
+        fn source(texel: [u8; 4], colours: PanelColours) -> ([f32; 3], f32) {
+            let alpha = f32::from(texel[3]) / 255.0;
+            let weighted = [texel[0], texel[1], texel[2]].map(|v| f32::from(v) / 255.0);
+            let straight = weighted.map(|v| (v / alpha.max(1e-4)).clamp(0.0, 1.0));
+            let colour = match colours {
+                PanelColours::Display => return (weighted, alpha),
+                PanelColours::Hdr10(white) => {
+                    let lin = straight.map(|v| f64::from(v).powf(2.2));
+                    let rows = [
+                        [0.6274039, 0.3292830, 0.0433131],
+                        [0.0690973, 0.9195404, 0.0113623],
+                        [0.0163914, 0.0880133, 0.8955953],
+                    ];
+                    rows.map(|row| crate::hdr::pq_encode((row[0] * lin[0] + row[1] * lin[1] + row[2] * lin[2]) * f64::from(white)) as f32)
+                }
+                PanelColours::Linear => straight.map(|c| if c <= 0.04045 { c / 12.92 } else { ((c + 0.055) / 1.055).powf(2.4) }),
+            };
+            (colour.map(|c| c * alpha), alpha)
+        }
+
+        /// Texels of every kind: solid, the background's shares, nothing,
+        /// and a glyph's edge between two of them.
+        fn texels(turn: u8) -> Vec<[u8; 4]> {
+            let colours: [[u8; 3]; 4] = [[238, 241, 246], [15, 16, 21], [239, 138, 191], [228, 182, 100]];
+            let alphas: [u8; 8] = [255, 153, 0, 224, 51, 204, 102, 1];
+            (0..PANEL.0 * PANEL.1)
+                .map(|i| {
+                    let (x, y) = (i % PANEL.0, i / PANEL.0);
+                    weigh(colours[((x + y + u32::from(turn)) % 4) as usize], alphas[((x + 3 * y + u32::from(turn)) % 8) as usize])
+                })
+                .collect()
+        }
+
+        fn check(rig: &mut Rig, format: DXGI_FORMAT, colours: PanelColours) {
+            let layout = texel(format).expect("a back buffer format");
+            let name = format!("{format:?} {colours:?}");
+            // SAFETY: plain creation; lists of our own; buffers of the sizes written and read.
+            unsafe {
+                // The target, a copy's destination as a back buffer comes, filled with one colour.
+                let heap = D3D12_HEAP_PROPERTIES { Type: D3D12_HEAP_TYPE_DEFAULT, ..Default::default() };
+                let desc = D3D12_RESOURCE_DESC {
+                    Dimension: D3D12_RESOURCE_DIMENSION_TEXTURE2D,
+                    Width: u64::from(TARGET.0),
+                    Height: TARGET.1,
+                    DepthOrArraySize: 1,
+                    MipLevels: 1,
+                    Format: format,
+                    SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
+                    Flags: D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET,
+                    ..Default::default()
+                };
+                let mut target: Option<ID3D12Resource> = None;
+                rig.device
+                    .CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE, &desc, D3D12_RESOURCE_STATE_COPY_DEST, None, &mut target)
+                    .expect("a target");
+                let target = target.expect("a target");
+                let views: ID3D12DescriptorHeap = rig
+                    .device
+                    .CreateDescriptorHeap(&D3D12_DESCRIPTOR_HEAP_DESC {
+                        Type: D3D12_DESCRIPTOR_HEAP_TYPE_RTV,
+                        NumDescriptors: 1,
+                        ..Default::default()
+                    })
+                    .expect("a heap");
+                let view = views.GetCPUDescriptorHandleForHeapStart();
+                rig.device.CreateRenderTargetView(&target, None, view);
+                let pitch = (TARGET.0 as usize * layout.bytes()).next_multiple_of(D3D12_TEXTURE_DATA_PITCH_ALIGNMENT as usize);
+                let (under, data) = rig.buffer(D3D12_HEAP_TYPE_UPLOAD, (pitch * TARGET.1 as usize) as u64);
+                let plain =
+                    Picture { width: TARGET.0, height: TARGET.1, pixels: vec![UNDER; (TARGET.0 * TARGET.1) as usize], glass: None };
+                encode_with_pq(&plain, layout, None, data, pitch);
+                let placed = |format: DXGI_FORMAT, (width, height): (u32, u32), pitch: usize| D3D12_PLACED_SUBRESOURCE_FOOTPRINT {
+                    Offset: 0,
+                    Footprint: D3D12_SUBRESOURCE_FOOTPRINT { Format: format, Width: width, Height: height, Depth: 1, RowPitch: pitch as u32 },
+                };
+                let from = D3D12_TEXTURE_COPY_LOCATION {
+                    pResource: std::mem::transmute_copy(&under),
+                    Type: D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT,
+                    Anonymous: D3D12_TEXTURE_COPY_LOCATION_0 { PlacedFootprint: placed(format, TARGET, pitch) },
+                };
+                let to = D3D12_TEXTURE_COPY_LOCATION {
+                    pResource: std::mem::transmute_copy(&target),
+                    Type: D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX,
+                    Anonymous: D3D12_TEXTURE_COPY_LOCATION_0 { SubresourceIndex: 0 },
+                };
+                rig.list.CopyTextureRegion(&to, 0, 0, 0, &from, None);
+                // What the target holds there, in its own terms.
+                let mut under_bytes = vec![0u8; pitch];
+                std::ptr::copy_nonoverlapping(data, under_bytes.as_mut_ptr(), pitch);
+                let under_colour = colour_of(&under_bytes, layout);
+
+                // The panel: made, filled and drawn; then filled anew in a
+                // list of its own and drawn elsewhere, as a later present does.
+                let glass = Glass::new(&rig.device, PANEL.0, PANEL.1).expect("a texture");
+                let glass_pitch = (PANEL.0 as usize * 4).next_multiple_of(D3D12_TEXTURE_DATA_PITCH_ALIGNMENT as usize);
+                let places = [[5u32, 3u32], [27, 13]];
+                let mut kept = Vec::new();
+                for (turn, at) in places.into_iter().enumerate() {
+                    let (buffer, data) = rig.buffer(D3D12_HEAP_TYPE_UPLOAD, (glass_pitch * PANEL.1 as usize) as u64);
+                    encode_glass(&texels(turn as u8), PANEL.0, data, glass_pitch);
+                    glass.fill(&rig.list, &buffer, &placed(DXGI_FORMAT_R8G8B8A8_UNORM, PANEL, glass_pitch));
+                    assert!(glass.draw(&rig.device, &rig.list, &target, view, format, at, colours), "{name}: nothing was drawn");
+                    kept.push(buffer);
+                    rig.run();
+                }
+                // Read back.
+                rig.list.ResourceBarrier(&[transition(&target, D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_COPY_SOURCE)]);
+                let (read, footprint) = crate::capture::read_back(&rig.device, &rig.list, &target).expect("a read back");
+                rig.list.ResourceBarrier(&[transition(&target, D3D12_RESOURCE_STATE_COPY_SOURCE, D3D12_RESOURCE_STATE_COPY_DEST)]);
+                rig.run();
+                let mut data = std::ptr::null_mut();
+                read.Map(0, None, Some(&mut data)).expect("mapped");
+                let rows = footprint.Footprint.RowPitch as usize;
+                let bytes = std::slice::from_raw_parts(data.cast::<u8>(), rows * TARGET.1 as usize);
+                // A step of the format and the rounding of a blend on it;
+                // for the float format, of the halves and the powers.
+                let near = match layout {
+                    Texel::Rgba8 | Texel::Bgra8 => 1.6 / 255.0,
+                    Texel::Rgb10a2 => 2.5 / 1023.0,
+                    Texel::Rgba16f => 3e-3,
+                };
+                for y in 0..TARGET.1 {
+                    for x in 0..TARGET.0 {
+                        let got = colour_of(&bytes[y as usize * rows + x as usize * layout.bytes()..], layout);
+                        let inside = places
+                            .iter()
+                            .position(|at| (at[0]..at[0] + PANEL.0).contains(&x) && (at[1]..at[1] + PANEL.1).contains(&y));
+                        let want = match inside {
+                            None => under_colour,
+                            Some(turn) => {
+                                let (px, py) = (x - places[turn][0], y - places[turn][1]);
+                                let (weighted, alpha) = source(texels(turn as u8)[(py * PANEL.0 + px) as usize], colours);
+                                std::array::from_fn(|n| weighted[n] + under_colour[n] * (1.0 - alpha))
+                            }
+                        };
+                        for n in 0..3 {
+                            assert!(
+                                (got[n] - want[n]).abs() <= near,
+                                "{name}: at {x},{y} channel {n} is {} for {} (panel texel {inside:?})",
+                                got[n],
+                                want[n]
+                            );
+                        }
+                    }
+                }
+                read.Unmap(0, None);
+                drop(kept);
+            }
+        }
+
+        #[test]
+        fn a_see_through_panel_is_blended_over_the_target_texel_for_texel() {
+            let Some(mut rig) = Rig::new() else {
+                eprintln!("no software device on this system: the panel's draw was not run");
+                return;
+            };
+            let layer = rig.device.cast::<ID3D12InfoQueue>().is_ok();
+            for (format, colours) in [
+                (DXGI_FORMAT_R8G8B8A8_UNORM, PanelColours::Display),
+                (DXGI_FORMAT_B8G8R8A8_UNORM, PanelColours::Display),
+                (DXGI_FORMAT_R10G10B10A2_UNORM, PanelColours::Display),
+                (DXGI_FORMAT_R10G10B10A2_UNORM, PanelColours::Hdr10(203.0)),
+                (DXGI_FORMAT_R16G16B16A16_FLOAT, PanelColours::Linear),
+            ] {
+                check(&mut rig, format, colours);
+            }
+            let errors = rig.errors();
+            assert!(errors.is_empty(), "the debug layer: {errors:#?}");
+            println!("five formats drawn and read back on the software device; the debug layer was {}", if layer { "on, with no error" } else { "not there" });
+        }
+
+        /// On an HDR10 output a solid texel is the word the copy writes
+        /// ([`crate::hdr::pq_word`]), to within two steps of ten bits.
+        #[test]
+        fn the_shaders_hdr10_is_the_copys() {
+            for colour in [[238u8, 241, 246], [15, 16, 21], [239, 138, 191], [128, 138, 152], [0, 0, 0], [255, 255, 255]] {
+                let word = crate::hdr::pq_word(colour, 203.0);
+                let copied = [word & 1023, word >> 10 & 1023, word >> 20 & 1023].map(|c| c as f32 / 1023.0);
+                let (drawn, alpha) = source(weigh(colour, 255), PanelColours::Hdr10(203.0));
+                assert_eq!(alpha, 1.0);
+                for n in 0..3 {
+                    assert!((drawn[n] - copied[n]).abs() <= 2.0 / 1023.0, "{colour:?}: {drawn:?} for {copied:?}");
+                }
+            }
+        }
+    }
+}
+
+/// LARP Winner: the see-through picture beside the solid one.
+#[cfg(test)]
+mod glass_tests {
+    use super::*;
+
+    fn span(column: u16, text: &str, tone: Tone) -> Span {
+        Span { column, text: text.to_string(), tone }
+    }
+
+    /// Rows of every kind that stand on the background itself.
+    fn plain() -> Panel {
+        Panel {
+            columns: 30,
+            rows: vec![
+                Row { band: Band::Plain, spans: vec![span(0, "frames", Tone::Dim), span(24, "61 fps", Tone::Value)] },
+                Row { band: Band::Rule, spans: Vec::new() },
+                Row { band: Band::Head, spans: vec![span(0, "61", Tone::Heading), span(5, "fps", Tone::Dim)] },
+                Row { band: Band::Bars(vec![(200, Tone::Value), (90, Tone::Fixed)]), spans: Vec::new() },
+                Row { band: Band::Meter { parts: vec![(30_000, [86, 156, 255])], mark: Some(50_000), thick: 4 }, spans: Vec::new() },
+                Row { band: Band::Plain, spans: Vec::new() },
+                Row { band: Band::Plain, spans: Vec::new() },
+            ],
+        }
+    }
+
+    /// With the bands that are background of another shade.
+    fn menu() -> Panel {
+        let mut panel = plain();
+        panel.rows.insert(0, Row { band: Band::Title, spans: vec![span(0, "SETTINGS", Tone::Heading)] });
+        panel.rows.push(Row { band: Band::Selected, spans: vec![span(1, "Panel opacity", Tone::Text), span(24, "70%", Tone::Now)] });
+        panel
+    }
+
+    #[test]
+    fn a_weighted_colour_is_the_colour_by_its_alpha() {
+        assert_eq!(weigh([255, 128, 0], 255), [255, 128, 0, 255]);
+        assert_eq!(weigh([255, 128, 0], 0), [0, 0, 0, 0]);
+        assert_eq!(weigh([255, 100, 15], 153), [153, 60, 9, 153]);
+    }
+
+    #[test]
+    fn the_solid_picture_differs_only_where_dim_text_is_lighter() {
+        // A panel with no dim text is the same picture at every opacity; a
+        // solid one has no see-through form.
+        let mut bright = menu();
+        for row in &mut bright.rows {
+            row.spans.retain(|s| s.tone != Tone::Dim);
+        }
+        for look in [Look::corner(0.75), Look::corner(1.5), Look::menu(1), Look::menu(2)] {
+            let solid = raster_at(&bright, look, 255);
+            assert!(solid.glass.is_none());
+            for share in [204, 153, 102, 51] {
+                let glass = raster_at(&bright, look, share);
+                assert_eq!(glass.pixels, solid.pixels, "{look:?} at {share}");
+                assert_eq!(glass.glass.as_ref().map(Vec::len), Some(solid.pixels.len()));
+            }
+            assert_ne!(raster_at(&menu(), look, 153).pixels, raster_at(&menu(), look, 255).pixels);
+        }
+    }
+
+    #[test]
+    fn dim_text_is_lighter_the_more_shows_through() {
+        assert_eq!(ink(Tone::Dim, 255), tone(Tone::Dim));
+        let lightness = |c: [u8; 3]| c.iter().map(|&v| u32::from(v)).sum::<u32>();
+        let mut before = lightness(tone(Tone::Dim));
+        for share in [230u8, 204, 178, 140, 102] {
+            let now = lightness(ink(Tone::Dim, share));
+            assert!(now > before && now < lightness(tone(Tone::Text)), "at {share}: {now} after {before}");
+            before = now;
+        }
+        assert_eq!(ink(Tone::Dim, 64), ink(Tone::Dim, 0));
+        // The other tones are as they are.
+        for other in [Tone::Heading, Tone::Text, Tone::Value, Tone::Fixed, Tone::Now, Tone::Later, Tone::Rgb([1, 2, 3])] {
+            assert_eq!(ink(other, 51), tone(other));
+        }
+    }
+
+    #[test]
+    fn see_through_over_its_own_background_is_the_solid_picture() {
+        // Text, lines and bars on the plain background: laid over that
+        // background made solid, the see-through picture is the solid one,
+        // to the rounding of its eight-bit steps (the colour's, the alpha's
+        // and the cover's).
+        let under = shade(0);
+        for look in [Look::corner(0.75), Look::corner(1.0), Look::menu(2)] {
+            for share in [204u8, 153, 102, 51] {
+                let picture = raster_at(&plain(), look, share);
+                let glass = picture.glass.as_ref().unwrap();
+                for (at, (texel, solid)) in glass.iter().zip(&picture.pixels).enumerate() {
+                    for n in 0..3 {
+                        let over = f32::from(texel[n]) + f32::from(under[n]) * (1.0 - f32::from(texel[3]) / 255.0);
+                        assert!((over - f32::from(solid[n])).abs() <= 2.5, "{look:?} at {share}: pixel {at} is {texel:?} for {solid:?}");
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn the_background_lets_through_and_what_is_on_it_does_not() {
+        let look = Look::corner(1.0);
+        for share in [204u8, 153, 102, 51] {
+            for panel in [plain(), menu()] {
+                let picture = raster_at(&panel, look, share);
+                let glass = picture.glass.as_ref().unwrap();
+                // No texel's colour is more than its alpha lets it be.
+                assert!(glass.iter().all(|t| t[..3].iter().all(|&c| c <= t[3])));
+                // No texel is more see-through than was picked.
+                assert!(glass.iter().all(|t| t[3] >= share));
+                // Under the first row's text, in the margin at the left, nothing
+                // is drawn and no glyph is near: the background by the picked share.
+                let empty = glass[(look.px(look.margin / 4) + picture.width * (picture.height - look.px(look.margin / 4) - 1)) as usize];
+                assert!(empty == weigh(shade(0), share) || empty == weigh(shade(30), 255), "an empty place at {share}: {empty:?}");
+                // The text is solid where a glyph covers a pixel wholly, and
+                // the background right beside it more solid than far from it.
+                let solid = glass.iter().filter(|t| t[3] == 255).count();
+                let edge = glass.iter().filter(|t| t[3] > share && t[3] < 255).count();
+                assert!(solid > 200 && edge > 200, "{solid} solid, {edge} at an edge");
+            }
+        }
+        // At or over the edge's own share no background is made more solid:
+        // every texel that is not solid has a glyph's own edge on it.
+        let picture = raster_at(&plain(), look, 240);
+        let under = weigh(shade(0), 240);
+        assert!(picture.glass.unwrap().iter().all(|t| *t == under || t[3] == 255 || t[..3] != under[..3]));
+    }
+
+    #[test]
+    fn a_title_and_the_selected_row_are_background_too() {
+        let look = Look::menu(1);
+        let picture = raster_at(&menu(), look, 153);
+        let glass = picture.glass.as_ref().unwrap();
+        let at = |x: u32, y: u32| (y * picture.width + x) as usize;
+        // In the title's band, past its text and under its accent line.
+        let title = at(picture.width - 30, 30);
+        assert_eq!(picture.pixels[title], shade(9));
+        assert_eq!(glass[title], weigh(shade(9), 153));
+        // The accent line over it is solid.
+        assert_eq!(glass[at(picture.width - 30, 2)], weigh(accent(), 255));
+        // The border is solid.
+        assert_eq!(glass[at(0, picture.height / 2)], weigh(shade(30), 255));
+    }
+
+    #[test]
+    fn an_edge_reaches_two_of_the_glyphs_pixels() {
+        for (k, pad) in [(0.5f32, 1u32), (0.75, 2), (1.0, 2), (2.0, 4), (4.0, 8), (9.0, 8)] {
+            let mask = Mask::of('H', k);
+            assert_eq!(mask.pad, pad, "at {k}");
+            assert_eq!(mask.edge.len(), ((mask.width + 2 * pad) * (mask.height + 2 * pad)) as usize);
+            // Where the glyph covers a pixel the edge is that cover; it is never more than 1.
+            let wide = (mask.width + 2 * pad) as usize;
+            for y in 0..mask.height as usize {
+                for x in 0..mask.width as usize {
+                    let (cover, edge) = (mask.cover[y * mask.width as usize + x], mask.edge[(y + pad as usize) * wide + x + pad as usize]);
+                    assert!(f32::from(edge) >= (cover * 255.0).floor(), "{k}: {x},{y} {edge} {cover}");
+                }
+            }
+            // A blank has none.
+            assert!(Mask::of(' ', k).edge.iter().all(|&e| e == 0));
+        }
     }
 }
 
@@ -1074,7 +1945,7 @@ mod hdr_encode_tests {
                 pixels.push(palette[idx]);
             }
         }
-        let pic = Picture { width, height, pixels };
+        let pic = Picture { width, height, pixels, glass: None };
         let pitch = (width as usize * 4).next_multiple_of(256);
         let mut buf = vec![0u8; pitch * height as usize];
         let white = 150.0f32;
