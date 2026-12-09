@@ -60,7 +60,7 @@ page wins. Unit-tested; not yet measured or looked at in game.
 
 ## After 1.1.0: sharper texture filtering (optional, off)
 
-`LARP_ANISOTROPY=16` (2 to 16) in `binxtra-env.txt`: the samplers the game made anisotropic (2x to 8x in
+`LARP_ANISOTROPY=16` (2 to 16) in `bin\extra-env.txt`: the samplers the game made anisotropic (2x to 8x in
 the console build) filter at that level at least, so ground and road textures stay sharp at flat angles.
 Only the game's five anisotropic samplers change. A pipeline that uses one of them gets another root
 signature, so its saved blob is another file: the first start with the switch compiles those pipelines
