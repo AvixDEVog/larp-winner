@@ -580,6 +580,17 @@ pub const SETTINGS: &[Setting] = &[
         env: None,
     },
     Setting {
+        // larp-winner: `larp_gpu` `cachelimit`.
+        key: "cache_limit",
+        page: Page::Extras,
+        label: "Shader cache size limit",
+        about: "A limit on the shader cache folder on disk. With one set, entries no run has used for 60 days are removed, and the longest unused first while the folder is over the limit; an entry this run uses is never removed. Unlimited removes nothing. Takes effect at the next start.",
+        target: Target::Switch("LARP_CACHE_LIMIT_GB", &["0", "15", "30", "50"], "unlimited"),
+        choices: &[c("unlimited", 0.0), c("15 GB", 1.0), c("30 GB", 2.0), c("50 GB", 3.0)],
+        when: When::Now,
+        env: None,
+    },
+    Setting {
         key: "fg_dilated",
         page: Page::Extras,
         label: "Frame gen: dilated motion",

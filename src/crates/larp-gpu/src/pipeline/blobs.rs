@@ -397,6 +397,7 @@ pub(crate) fn passed_over() -> bool {
 /// Whether the entry named `name` is queued for the writer or on disk at
 /// its full header's length (a damaged one is found when it is read).
 fn on_disk(name: &str) -> bool {
+    crate::cachelimit::used_name(crate::cachelimit::BLOB, name);
     if QUEUED.lock().unwrap_or_else(|e| e.into_inner()).as_ref().is_some_and(|q| q.contains_key(name)) {
         return true;
     }
@@ -540,6 +541,8 @@ pub(crate) fn pipeline(
     if name.is_empty() {
         return create(None);
     }
+    // larp-winner: this run uses the entry, passed over or not (`crate::cachelimit`).
+    crate::cachelimit::used_name(crate::cachelimit::BLOB, name);
     let graphics = kind != "compute";
     // On disk while the warm makes it for its blob alone: passed over, unless
     // `LARP_DRIVER_FILL` wants it created for the driver's cache (`super::fill`).
@@ -806,6 +809,10 @@ pub(crate) fn save_soon() {
     static WRITTEN: AtomicU64 = AtomicU64::new(0);
     // `LARP_FIRST_DRAW`'s frame time sample and 20 s line.
     super::make::first::tick();
+    // larp-winner: the disk cache's size, once, when the start's pipelines are made.
+    crate::cachelimit::tick(super::make::making_now() == 0 && super::make::waiting() == 0, || {
+        Some((dir()?.clone(), entries()?))
+    });
     let now = crate::host::now_ms();
     if now < LAST.load(Relaxed) + 20_000 {
         return;

@@ -28,6 +28,7 @@ static MISSES: AtomicU64 = AtomicU64::new(0);
 
 /// Keeps translated shaders in `dir` from now on.
 pub fn use_shader_cache(dir: PathBuf) {
+    crate::cachelimit::shaders_at(&dir);
     match Cache::open(dir) {
         Ok(cache) => {
             let _ = CACHE.set(cache);
@@ -336,6 +337,8 @@ fn cached(
         let path = cache
             .get_or_convert(&converter, &input)
             .map_err(|e| format!("{e:#}"))?;
+        // larp-winner: this run uses the entry (`crate::cachelimit`).
+        crate::cachelimit::used_path(crate::cachelimit::SHADER, &path);
         let read = {
             let _zone = larp_tracy::zone!("shader cache: read");
             std::fs::read(&path).ok().and_then(|b| decode(&b))

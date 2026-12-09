@@ -19,6 +19,7 @@ The working source repository's first commit is GIMZZY V4.0.4 as shipped. There,
 |---|---|---|
 | **Driver-cache fill**: every saved pipeline is created once at the start so the NVIDIA driver's own per-exe cache holds it; a ledger per exe and driver makes it a one-time cost; three slow probes in a row are needed before the ledger is judged stale | `LARP_DRIVER_FILL=1` (on) | `crates/larp-gpu/src/pipeline/fill.rs` (new), hooks in `pipeline/blobs.rs` |
 | **Urgent help and grace**: idle pipeline makers take urgent first-draw jobs; a draw whose pipeline has a saved blob waits up to 8 ms a frame for it before being left out | `LARP_URGENT_HELP=1`, `LARP_ASYNC_GRACE=8` (on) | `crates/larp-gpu/src/pipeline/make/popin.rs` (new), `pipeline/make.rs`, `pipeline/make/first.rs` |
+| **Cache size measured; optional size limit**: the folder is measured once per run; with a limit, entries unused for 60 days go, then the longest unused, never one the run uses; last use is kept in `cache-usage.bin` beside the cache | `cache_limit` setting, `LARP_CACHE_LIMIT_GB=15\|30\|50` (off: unlimited) | `crates/larp-gpu/src/cachelimit.rs` (new), hooks in `pipeline/blobs.rs`, `shader_cache.rs`, setting in `crates/larp-game/src/settings.rs` |
 | **Asynchronous making and urgent threads on by default** (the code is the base's; off there) | `LARP_COMPILE_ASYNC=1`, `LARP_URGENT_THREADS=1`, `LARP_KEEP_SIBLINGS=1` | `bin/extra-env.txt` |
 | **Fixed sampler order on by default** (the code came with the base, off there) | `LARP_SAMPLER_ORDER=1` | `bin/extra-env.txt`, `crates/larp-gpu/src/pipeline/samplers.rs` |
 
@@ -71,7 +72,7 @@ The working source repository's first commit is GIMZZY V4.0.4 as shipped. There,
 
 ## Changed files (check these before bringing in outside code)
 
-New files: `crates/larp-gpu/src/cardbusy.rs`, `crates/larp-gpu/src/pipeline/fill.rs`,
+New files: `crates/larp-gpu/src/cachelimit.rs`, `crates/larp-gpu/src/cardbusy.rs`, `crates/larp-gpu/src/pipeline/fill.rs`,
 `crates/larp-gpu/src/pipeline/make/popin.rs`, `crates/larp-hle/src/modules/dstorage/patch.rs`.
 
 Changed files, by how much was changed (lines added, ignoring line endings):
@@ -102,7 +103,8 @@ Changed files, by how much was changed (lines added, ignoring line endings):
 | `apps/larp/src/display_mode.rs`, `hooks.rs`, `main.rs` | 18 together |
 | `crates/larp-gpu/src/cardmem.rs`, `pipeline.rs`, `pipeline/host.rs`, `lib.rs`, `crates/larp-game/src/settings.rs`, `crates/larp-shader/src/lib.rs` | 11 together |
 
-This table is as of exe `6DE47C3F` (9 December 2026). Update it when a file joins or leaves the list.
+This table is as of exe `6DE47C3F` (9 December 2026); since then `cachelimit.rs` was added and
+`shader_cache.rs` joined the changed files (3 lines). Update it when a file joins or leaves the list.
 
 ## What the base already had and LARP Winner builds on
 

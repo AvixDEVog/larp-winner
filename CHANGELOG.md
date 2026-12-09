@@ -6,6 +6,14 @@ below says how far the evidence goes: **played** (seen in real sessions on the b
 
 ## Unreleased (branch `dev`)
 
+- **The cache folder's size is measured** once per run, five minutes in, on a low-priority thread,
+  and logged (`disk cache: its size`). On the build PC: 14.8 GB in all, 60,411 translated shaders
+  in 3.0 GB and 122,528 pipeline blobs in 8.3 GB, measured in 2.2 s. Checked: unit, and a read-only
+  run over the real folder. Not yet run in game.
+- **`cache_limit` setting (`LARP_CACHE_LIMIT_GB`): unlimited (default), 15, 30 or 50 GB.** With a
+  limit, entries no run has used for 60 days are removed, then the longest unused while the folder
+  is over the limit. An entry the current run uses is never removed. Unlimited removes nothing.
+  Checked: unit (8 tests, one on a folder on disk). The removing path has not run on a real cache.
 - **Speckle filter keeps colours.** A cleaned bright pixel takes its brightest neighbour instead of
   the per-channel maximum of its neighbours, which could be a colour not in the picture. Checked:
   unit (shader compile test). Not yet seen in game.

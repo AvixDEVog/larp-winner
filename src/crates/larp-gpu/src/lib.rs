@@ -49,6 +49,8 @@ pub mod heapfeed;
 #[cfg(feature = "diagnostics")]
 mod passes;
 mod cardbusy;
+/// larp-winner: the disk cache's size and an optional limit on it.
+mod cachelimit;
 pub mod pager;
 pub mod pieces;
 /// Streamed mip levels on the card, under handles (in the title's memory's place).

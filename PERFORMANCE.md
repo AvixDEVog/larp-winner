@@ -61,6 +61,10 @@ GB on a 32 GB PC.
 - Video memory: 12.5 to 13 GB used of a budget that Windows moves between 12.4 and 15.2 GB; about
   1.5 GB spills to shared memory in long sessions. Other programs on the card (an overlay held about
   2.5 GB) lower the budget and the frame rate with it.
+- Disk: the cache folder is 14.8 GB (3.0 GB of translated shaders, 8.3 GB of pipeline blobs, the rest
+  the game-file cache). About 101,000 blobs are named by a start; 122,528 are on disk, so roughly a
+  sixth are left over from other switch settings and test builds. The NVIDIA driver's own cache is
+  separate and not counted.
 - A leak check has not been done: there is no run long enough with memory logged at fixed points.
 
 ## Regression checklist

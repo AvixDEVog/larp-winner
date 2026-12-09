@@ -19,8 +19,8 @@ Lives in `crates/larp-gpu/src/pipeline/` (`make.rs`, `make/first.rs`, `make/popi
 | Request deduplication | Exists, one pending job per pipeline key. Gap: two keys that give the same blob name can compile at once | Small: share by blob name too |
 | Cache validation and version compatibility | Partial: every entry has a length and hash and is replaced when damaged; a blob the driver refuses is recompiled. No up-front check, so after a driver update every blob is refused one by one | Stamp the blob folder with card and driver; on a change say so at the start and treat the old entries as outdated |
 | Compression where beneficial | Missing; entries are stored raw (about 2.6 GB of blobs loaded at a start here) | Measure first: loading 24,000 blobs is on the start-up path, so compression may cost more time than the disk it saves. Decide from numbers |
-| Removal of outdated entries | Missing | **In progress**: entries no current pipeline or shader refers to are the first to go when a limit is set |
-| Disk limits of 15, 30, 50 GB and unlimited | Missing | **In progress**: a `cache_limit` setting, unlimited by default so nothing is deleted unless chosen |
+| Removal of outdated entries | **Built** (`cachelimit.rs`): with a limit set, entries no run has used for 60 days go. Unit-tested; the removing path has not run on a real cache | Needs play: one session with a limit set, then read the log line |
+| Disk limits of 15, 30, 50 GB and unlimited | **Built**: the `cache_limit` setting, unlimited by default so nothing is deleted unless chosen. The build PC's cache is 14.8 GB, so 15 GB would start removing soon | Needs play, as above |
 | Priority scheduling | Exists: urgent before requested before queued; urgent threads at top priority | Keep |
 | Background throttling in play | Exists: makers drop to below-normal priority after the start-up hold; the blob writer is below normal. The worker count is fixed at start | Later: fewer background makers while frames are late (part of section 3) |
 | Protection against corrupted entries | Exists (hash per entry, replace on mismatch) | Keep; add a count on the dashboard |
@@ -43,7 +43,7 @@ dashboard is to be a larger F11 view built on the same sampler and drawing code,
 | GPU and CPU utilisation | The layer's own busy estimate on F9; Windows' count of card and thread load only in the log every 5 s | Hand the 5 s sample to the panel |
 | CPU thread utilisation | In the log only | Same hand-off: the busiest threads |
 | Video memory, budget, RAM | On F9 (used, target, budget; commit) | Reuse; add working set |
-| Shader cache size and hit rate | Size on disk not measured; hits and misses counted, logged only | Size from the cache scan of section 1; show the counters |
+| Shader cache size and hit rate | Size on disk is measured once per run (`cachelimit::figures`); hits and misses counted, logged only | Show both on the dashboard |
 | Compiled and pending pipelines | On F9 | Reuse |
 | Compile times | Logged per pipeline | Add longest and total this session |
 | Asset streaming activity | Counters exist in diagnostics builds only | Add cheap counters to release builds, then show them |
