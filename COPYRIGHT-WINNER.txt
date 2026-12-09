@@ -1,7 +1,7 @@
 larp-winner
 
 larp-winner is a modified version of the GIMZZY build of larp (GIMZZY V4.0.4). It says so in its
-log ("larp-winner 1 ... a modified version of the GIMZZY build"), in README.md and here. GIMZZY's
+log ("larp-winner <version> ... a modified version of the GIMZZY build"), in README.md and here. GIMZZY's
 attribution in the window title, the F10 menu, the log and COPYRIGHT-GIMZZY.txt is kept as it is.
 
 Modifications of 7-8 December 2026 (listed in CHANGES-WINNER.md) are licensed under the GNU General

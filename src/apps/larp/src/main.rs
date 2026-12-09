@@ -169,7 +169,7 @@ fn main() -> Result<()> {
     );
     // larp-winner: a modified version says that it is one (COPYRIGHT-GIMZZY.txt); the GIMZZY
     // lines here, in the window title and in the menu stay as they are.
-    tracing::info!("larp-winner 1 (8 Dec 2026): a modified version of the GIMZZY build, see CHANGES-WINNER.md");
+    tracing::info!("larp-winner 1.1.0 (8 Dec 2026): a modified version of the GIMZZY build, see CHANGES-WINNER.md");
     larp_tracy::thread_name("larp-main");
     larp_tracy::wait_for_profiler();
     let cli = Cli::parse();

@@ -1,4 +1,7 @@
-# larp-winner 1 (8 December 2026), against GIMZZY V4.0.4
+# larp-winner 1.1.0 (8 December 2026), against GIMZZY V4.0.4
+
+Entries marked "after 1.0.0" are what 1.1.0 adds, with the section "Graphics levels for slower
+cards" at the end.
 
 Each entry: what changed, the switch in `bin\extra-env.txt` (or the default in the exe), and how it
 was checked. "Measured" means bench laps and play sessions on the one build PC named in README.md.
