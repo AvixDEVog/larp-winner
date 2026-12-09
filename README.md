@@ -4,13 +4,19 @@ A modified version of the **GIMZZY build of larp** (GIMZZY V4.0.4), tuned agains
 and black or blocky shadows. Everything GIMZZY's package does, this one does the same way: same
 launcher, same menus (F9 panel, F10 settings), same saves and settings folder.
 
+**Thank you, GIMZZY, for the base build.** All of this stands on GIMZZY's work and on larp itself.
+This is my own fork of it: I fixed the black shadows, cut the stutter and pop-in, and kept
+everything else as GIMZZY shipped it.
+
 **No game files are in this package.** You need your own copy of the game's Xbox Series files.
 
 ## Start
 
 1. Download the repository (or `git clone` it) into any folder. Nothing in it is tied to a path.
 2. `configure.cmd` once: it asks for the game's folder (the one holding
-   `game_scarlett_master.exe`) and where the shader cache goes.
+   `game_scarlett_master.exe`). Type or paste the path, or drag the folder from Explorer into
+   the window and press Enter; dragging the folder onto `configure.cmd` works too. Then it asks
+   where the shader cache goes.
 3. `play.cmd` starts the game.
 
 The first start compiles every shader pipeline. That takes long, once; leave it at the compile
@@ -59,6 +65,10 @@ Rust toolchain as named in `src\rust-toolchain.toml`, the Windows SDK and `dxc` 
     cargo build --release -p larp
 
 Copy `src\target\release\larp.exe` over `bin\larp.exe`.
+
+## Mods
+
+None in this package: it is the main build only. A separate drag-and-drop mods folder comes later.
 
 ## Licence and credits
 

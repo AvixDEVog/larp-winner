@@ -17,6 +17,9 @@ was checked. "Measured" means bench laps and play sessions on the one build PC n
 | CPU fixes in the layer: the freed-slot cursor, the write-watch gap scan and its binary search, a half-size FFT convolver for audio. | in the exe | Bench laps. |
 | The log lists the game's own value of every known setting at the first apply. | in the exe | In use. |
 
+`configure.cmd` also takes a dragged folder (into its window or onto the file), the game's exe
+itself as an answer, and asks again after a wrong answer instead of closing.
+
 ## Optional, off unless set
 
 - `LARP_UI_PLANE=on`: with frame generation, the HUD and minimap in their own 4K layer.
