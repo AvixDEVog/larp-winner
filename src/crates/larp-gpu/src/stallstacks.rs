@@ -1088,6 +1088,35 @@ fn start_of(thread: HANDLE) -> usize {
     start
 }
 
+/// For [`crate::cardbusy`]: this process's threads as (id, CPU time in
+/// 100 ns units, base priority).
+pub(crate) fn thread_times() -> Option<Vec<(u32, u64, i32)>> {
+    threads().map(|list| list.into_iter().map(|t| (t.id, t.kernel + t.user, t.base_priority)).collect())
+}
+
+/// For [`crate::cardbusy`]: what a thread is: the one that begins frames,
+/// its name, or where it started (`module+offset`). Only queried, never
+/// suspended.
+pub(crate) fn thread_label(id: u32) -> String {
+    let frame = if id != 0 && id == FRAME_THREAD.load(Relaxed) { "begins frames, " } else { "" };
+    // SAFETY: a query-only handle of a thread of this process, closed below.
+    let handle = unsafe { OpenThread(THREAD_QUERY_INFORMATION, 0, id) };
+    if handle.is_null() {
+        return format!("{frame}gone");
+    }
+    let (name, start) = (name_of(handle), start_of(handle));
+    // SAFETY: the handle opened above.
+    unsafe { CloseHandle(handle) };
+    if !name.is_empty() {
+        return format!("{frame}\"{name}\"");
+    }
+    let at = modules()
+        .iter()
+        .find(|m| start >= m.base && start < m.base + m.size)
+        .map_or_else(|| format!("{start:#x}"), |m| format!("{}+{:#x}", m.name, start - m.base));
+    format!("{frame}started at {at}")
+}
+
 // ---------------------------------------------- threads of the process
 
 type QueryThread = unsafe extern "system" fn(HANDLE, u32, *mut core::ffi::c_void, u32, *mut u32) -> i32;

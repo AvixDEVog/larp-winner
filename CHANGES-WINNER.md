@@ -21,7 +21,8 @@ was checked. "Measured" means bench laps and play sessions on the one build PC n
 itself as an answer, and asks again after a wrong answer instead of closing.
 
 After 1.0.0: the log says every 5 s how busy the card is by Windows' own count, for this process by
-engine kind and for other programs (`LARP_CARD_BUSY=0` turns it off). One thread, nothing on a frame's path.
+engine kind and for other programs (`LARP_CARD_BUSY=0` turns it off). One thread, nothing on a frame's path. The same look lists the threads that used most of a core, so a log
+shows whether a frame rate is held by the card or by one thread of the processor.
 
 After 1.0.0, fixed: `LARP_DRIVER_FILL` judged the driver's cache emptied from one slow probe at a
 start and then created every saved pipeline again during play (seen once: 79,912 pipelines, though

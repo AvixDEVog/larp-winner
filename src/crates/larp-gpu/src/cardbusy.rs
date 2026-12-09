@@ -9,6 +9,10 @@
 //! line here says: this process's share by engine kind (3D, compute, copy and
 //! the rest), and what the other programs take beside it. One thread, one
 //! look every [`EVERY`]; nothing on a frame's path.
+//!
+//! The same look says which threads of this process used most of a core
+//! ([`busiest`]): a frame rate held by one thread at about 100 % with the
+//! card well under it is the processor's limit, not the card's.
 
 use std::collections::BTreeMap;
 use std::sync::Once;
@@ -44,6 +48,34 @@ struct Sums {
     ours: BTreeMap<String, f64>,
     others: f64,
     most: Option<(u32, f64)>,
+}
+
+/// Threads shown in a line, and the least share of a core worth showing.
+const THREADS_SHOWN: usize = 6;
+const THREAD_LEAST: f64 = 10.0;
+
+/// The threads that used most of a core between two looks `seconds` apart:
+/// (id, base priority, percent of one core), most first; and the percent
+/// of all threads together. `before` maps a thread to its CPU time then,
+/// `now` lists (id, CPU time, base priority), times in 100 ns units.
+fn busiest(before: &BTreeMap<u32, u64>, now: &[(u32, u64, i32)], seconds: f64) -> (Vec<(u32, i32, f64)>, f64) {
+    if !(seconds > 0.0) {
+        return (Vec::new(), 0.0);
+    }
+    let mut all = 0.0;
+    let mut list: Vec<(u32, i32, f64)> = Vec::new();
+    for &(id, time, priority) in now {
+        // A thread not seen before started in between: all its time counts.
+        let used = time.saturating_sub(before.get(&id).copied().unwrap_or(0));
+        let percent = used as f64 / 1e5 / seconds;
+        all += percent;
+        if percent >= THREAD_LEAST {
+            list.push((id, priority, percent));
+        }
+    }
+    list.sort_by(|a, b| b.2.total_cmp(&a.2));
+    list.truncate(THREADS_SHOWN);
+    (list, all)
 }
 
 fn sums<'a>(own: u32, items: impl Iterator<Item = (&'a str, f64)>) -> Sums {
@@ -93,6 +125,11 @@ fn watch(every: Duration, most: u64) -> u64 {
     tracing::info!("card busy: the card's use by the system's count is said every 5 s (LARP_CARD_BUSY)");
     let own = std::process::id();
     let mut buffer: Vec<u64> = Vec::new();
+    let mut threads_before: BTreeMap<u32, u64> = BTreeMap::new();
+    let mut threads_at = std::time::Instant::now();
+    if let Some(list) = crate::stallstacks::thread_times() {
+        threads_before = list.iter().map(|&(id, time, _)| (id, time)).collect();
+    }
     let mut looks = 0;
     for _ in 0..most {
         std::thread::sleep(every);
@@ -136,6 +173,23 @@ fn watch(every: Duration, most: u64) -> u64 {
             s.others,
             most
         );
+        if let Some(list) = crate::stallstacks::thread_times() {
+            let seconds = threads_at.elapsed().as_secs_f64();
+            let (top, all) = busiest(&threads_before, &list, seconds);
+            threads_at = std::time::Instant::now();
+            threads_before = list.iter().map(|&(id, time, _)| (id, time)).collect();
+            let text = top
+                .iter()
+                .map(|&(id, priority, percent)| {
+                    format!("{percent:.0} % thread {id} (priority {priority}, {})", crate::stallstacks::thread_label(id))
+                })
+                .collect::<Vec<_>>()
+                .join("; ");
+            tracing::info!(
+                "processor busy, the system's count over the last 5 s, in percent of one core: all threads {all:.0} %; most: {}",
+                if text.is_empty() { "none over 10 %".to_string() } else { text }
+            );
+        }
         looks += 1;
     }
     looks
@@ -167,6 +221,22 @@ mod tests {
         assert_eq!(s.ours.len(), 2);
         assert_eq!(s.others, 31.0);
         assert_eq!(s.most, Some((20, 30.0)));
+    }
+
+    #[test]
+    fn busiest_threads_are_found_from_two_looks() {
+        let before: BTreeMap<u32, u64> = [(1, 1_000_000), (2, 0), (3, 50_000_000)].into_iter().collect();
+        // 5 s apart; 100 ns units: 50,000,000 is one core for 5 s.
+        let now = [(1, 46_000_000, 15), (2, 25_000_000, 10), (3, 52_000_000, 8), (4, 10_000_000, 10)];
+        let (top, all) = busiest(&before, &now, 5.0);
+        assert_eq!(top.iter().map(|t| t.0).collect::<Vec<_>>(), vec![1, 2, 4]);
+        assert!((top[0].2 - 90.0).abs() < 1e-9 && top[0].1 == 15);
+        assert!((top[1].2 - 50.0).abs() < 1e-9);
+        assert!((top[2].2 - 20.0).abs() < 1e-9);
+        assert!((all - 164.0).abs() < 1e-9);
+        // A count that went back (a reused id) is nothing, not a wrap.
+        assert_eq!(busiest(&before, &[(3, 1, 8)], 5.0), (Vec::new(), 0.0));
+        assert_eq!(busiest(&before, &now, 0.0), (Vec::new(), 0.0));
     }
 
     /// One real look at this PC's counters (no game needed).
