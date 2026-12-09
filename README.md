@@ -94,6 +94,11 @@ Copy `src\target\release\larp.exe` over `bin\larp.exe`.
 The release zip has none. Optional mods are in `mods\` of the repository, each a folder you drag
 into `bin\`; `mods\README.md` has the steps. The first one is Open Interiors (needs VISE, which is not included).
 
+## Contributors
+
+- **AvixWinner**: owner of this fork; direction, play testing and reports.
+- **Claude** (Anthropic's AI model, through Claude Code): the code changes, measurements and documentation.
+
 ## Licence and credits
 
 GNU General Public License, version 3 or later (`LICENSE.txt`). larp belongs to its authors and
