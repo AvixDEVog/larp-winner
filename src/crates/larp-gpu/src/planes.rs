@@ -71,16 +71,27 @@ float4 texel(Corner c) : SV_Target {
         float2 px = 1.0 / float2(max(w, 1u), max(h, 1u));
         float3 luma = float3(0.299, 0.587, 0.114);
         float3 mx = 0, mn = 1e9, sum = 0;
+        // larp-winner: the brightest of the 8 by luma, a colour that is in the picture. A bright
+        // speck used to become `mx`, each channel's greatest of the 8 taken apart: where the 8
+        // differ in hue (an edge, glints on water) that is a colour none of them has, a coloured
+        // fringe. Which pixels count as specks is as before.
+        float3 brightest = 0;
+        float lb = -1.0;
         [unroll] for (int i = 0; i < 9; i++) {
             if (i == 4) continue;
             float3 t = plane.SampleLevel(stretch, c.uv + float2(i % 3 - 1, i / 3 - 1) * px, 0).rgb;
             mx = max(mx, t);
             mn = min(mn, t);
             sum += t;
+            float lt = dot(t, luma);
+            if (lt > lb) {
+                lb = lt;
+                brightest = t;
+            }
         }
         float lc = dot(col.rgb, luma);
         float ln = dot(mn, luma);
-        if (lc > dot(mx, luma) * 1.8 + 0.12) col.rgb = mx;
+        if (lc > dot(mx, luma) * 1.8 + 0.12) col.rgb = brightest;
         else if (lc < ln * 0.35 && ln > 0.08) col.rgb = sum / 8.0;
         else {
             float3 rmx = 0, rsum = 0;
@@ -437,4 +448,25 @@ pub(crate) fn record(
         list.DrawInstanced(3, 1, 0, 0);
     }
     true
+}
+
+#[cfg(test)]
+mod shader_tests {
+    use windows::core::s;
+
+    /// The planes' shader compiles at each entry the layer uses (the speckle filter is in `texel`).
+    #[test]
+    fn the_planes_shader_compiles() {
+        for (entry, target) in [(s!("corner"), s!("vs_5_1")), (s!("texel"), s!("ps_5_1")), (s!("area"), s!("ps_5_1"))] {
+            let code = crate::host::compile(super::SOURCE, entry, target).expect("the shader compiles");
+            assert!(!code.is_empty());
+        }
+    }
+
+    /// A bright speck takes the brightest neighbour, not each channel's greatest taken apart.
+    #[test]
+    fn a_bright_speck_takes_a_neighbours_colour() {
+        assert!(super::SOURCE.contains("col.rgb = brightest;"));
+        assert!(!super::SOURCE.contains("col.rgb = mx;"));
+    }
 }
