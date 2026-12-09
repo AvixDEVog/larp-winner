@@ -57,3 +57,12 @@ The Graphics setting (F10, `graphics` in settings.ini, `LARP_GRAPHICS`) has two 
 
 Ray tracing keeps its own setting; textures are left alone. A value you set yourself on the Untested
 page wins. Unit-tested; not yet measured or looked at in game.
+
+## After 1.1.0: sharper texture filtering (optional, off)
+
+`LARP_ANISOTROPY=16` (2 to 16) in `binxtra-env.txt`: the samplers the game made anisotropic (2x to 8x in
+the console build) filter at that level at least, so ground and road textures stay sharp at flat angles.
+Only the game's five anisotropic samplers change. A pipeline that uses one of them gets another root
+signature, so its saved blob is another file: **the first start with the switch compiles those pipelines
+again, which took hours on the build PC**, and the blobs saved without it stay good for a start without
+it. Unit-tested; not yet run in game, and its cost on the card is not measured.

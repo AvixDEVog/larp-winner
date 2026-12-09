@@ -103,10 +103,37 @@ pub(crate) fn prime(device: &ID3D12Device) {
 /// sampler places, empty where they do not matter. `None` means the sampler
 /// order cannot be reproduced on another run, so skip disk caching entirely.
 pub(crate) fn places(samplers: &[StaticSampler]) -> Option<Vec<u8>> {
-    let Some(primed) = PRIMED.get().filter(|_| !samplers.is_empty()) else {
-        return Some(Vec::new());
+    let mut name = match PRIMED.get().filter(|_| !samplers.is_empty()) {
+        None => Vec::new(),
+        Some(primed) => primed.complete.then(|| title_places(samplers)).flatten()?,
     };
-    primed.complete.then(|| title_places(samplers)).flatten()
+    name.extend(raised_tag(samplers, crate::sampler::anisotropy_floor()));
+    Some(name)
+}
+
+/// The anisotropic filters (`D3D12_FILTER_ANISOTROPIC` 0x55 and its comparison, minimum and
+/// maximum forms).
+fn anisotropic(filter: u32) -> bool {
+    filter & 0x7f == 0x55
+}
+
+/// The level a static sampler filters at on the host (`LARP_ANISOTROPY` raises the anisotropic
+/// ones).
+pub(crate) fn host_anisotropy(filter: u32, level: u32) -> u32 {
+    crate::sampler::raised(level, anisotropic(filter), crate::sampler::anisotropy_floor())
+}
+
+/// What a blob's name takes when `LARP_ANISOTROPY` changes one of its pipeline's samplers: such a
+/// pipeline has another root signature, so its saved blob is another file, and the blobs saved
+/// without the switch stay good for a start without it. Empty when nothing changes.
+fn raised_tag(samplers: &[StaticSampler], floor: Option<u32>) -> Vec<u8> {
+    let changed = samplers
+        .iter()
+        .any(|s| crate::sampler::raised(s.max_anisotropy, anisotropic(s.filter), floor) != s.max_anisotropy);
+    match floor {
+        Some(n) if changed => [b"anisotropy at least".as_slice(), &n.to_le_bytes()].concat(),
+        _ => Vec::new(),
+    }
 }
 
 fn title_places(samplers: &[StaticSampler]) -> Option<Vec<u8>> {
@@ -146,7 +173,7 @@ fn root_with(device: &ID3D12Device, w: &Words) -> windows::core::Result<ID3D12Ro
         AddressV: D3D12_TEXTURE_ADDRESS_MODE(w[2] as i32),
         AddressW: D3D12_TEXTURE_ADDRESS_MODE(w[3] as i32),
         MipLODBias: f32::from_bits(w[4]),
-        MaxAnisotropy: w[5],
+        MaxAnisotropy: host_anisotropy(w[0], w[5]),
         ComparisonFunc: D3D12_COMPARISON_FUNC(w[6] as i32),
         BorderColor: D3D12_STATIC_BORDER_COLOR(w[7] as i32),
         MinLOD: f32::from_bits(w[8]),
@@ -211,5 +238,21 @@ mod tests {
         other[4] = 0.25f32.to_bits();
         assert!(places(&[sampler(&other)]).is_none());
         assert_eq!(places(&[]), Some(Vec::new()));
+    }
+
+    #[test]
+    fn a_raised_sampler_names_another_blob_and_an_unchanged_one_does_not() {
+        let four = sampler(&TITLE[10]); // anisotropic, 4x
+        let linear = sampler(&TITLE[0]);
+        assert!(anisotropic(four.filter) && four.max_anisotropy == 4 && !anisotropic(linear.filter));
+        assert!(raised_tag(&[four, linear], None).is_empty());
+        assert!(raised_tag(&[linear], Some(16)).is_empty());
+        let tag = raised_tag(&[linear, four], Some(16));
+        assert!(!tag.is_empty() && tag != raised_tag(&[four], Some(8)));
+        // Already at or over the floor: the same pipeline as without the switch.
+        assert!(raised_tag(&[four], Some(4)).is_empty());
+        // The title's anisotropic samplers are the 0x55 ones, at 2x to 8x.
+        let levels: Vec<u32> = TITLE.iter().filter(|w| anisotropic(w[0])).map(|w| w[5]).collect();
+        assert_eq!(levels, vec![4, 4, 4, 8, 2]);
     }
 }

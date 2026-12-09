@@ -26,3 +26,8 @@ LARP_SAMPLER_ORDER=1
 # (another program holds part of the card) and gives it back when there is room. New in 1.0.1,
 # unit-tested, not yet run in game.
 #LARP_STREAM_FOLLOW=1
+
+# Optional, off: sharper texture filtering at flat angles (ground, roads). The first start with it
+# compiles many pipelines again, which can take hours; taking the line out goes back to the old
+# cache. Unit-tested, not yet run in game.
+#LARP_ANISOTROPY=16
