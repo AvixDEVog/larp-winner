@@ -42,3 +42,15 @@ the cache still held every entry). It now takes three slow probes in a row. Unit
 
 Everything else is GIMZZY V4.0.4 as shipped: `CHANGES.txt` is GIMZZY's list and its known issues
 still apply. The MFG Unlocker is someone else's mod and is not included, as in GIMZZY's package.
+
+## Graphics levels for slower cards
+
+The Graphics setting (F10, `graphics` in settings.ini, `LARP_GRAPHICS`) has two new values beside
+`default` and `ultra`:
+
+- `performance`: the game's heavy quality settings (lighting, global illumination, volumetrics, water,
+  particles, reflections, shadows and others) one level under the game's own, detail distances at 0.75.
+- `low`: the same settings at their lowest, detail distances at 0.5.
+
+Ray tracing keeps its own setting; textures are left alone. A value you set yourself on the Untested
+page wins. Unit-tested; not yet measured or looked at in game.

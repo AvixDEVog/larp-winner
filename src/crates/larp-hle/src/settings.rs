@@ -226,7 +226,14 @@ fn ours(target: Target, value: Option<f64>) {
     use larp_gpu::reflex::{self, Mode};
     match target {
         Target::RayTracing => RT_MODE.store(value.map_or(2, |v| v as u8), std::sync::atomic::Ordering::Relaxed),
-        Target::Graphics => GFX_ULTRA.store(value == Some(1.0), std::sync::atomic::Ordering::Relaxed),
+        Target::Graphics => {
+            GFX_ULTRA.store(value == Some(1.0), std::sync::atomic::Ordering::Relaxed);
+            GFX_LOWER.store(match value {
+                Some(v) if v == 2.0 => 1,
+                Some(v) if v == 3.0 => 2,
+                _ => 0,
+            }, std::sync::atomic::Ordering::Relaxed);
+        }
         Target::Fullscreen => larp_gpu::ask_fullscreen(value == Some(1.0)),
         Target::MfgUnlock => larp_gpu::mfg_unlock::set(value == Some(1.0)),
         Target::MfgUnlocker => larp_gpu::mfg_unlocker::start(value.map(|v| v == 1.0)),
@@ -706,7 +713,14 @@ pub unsafe fn applying(block: *mut u8) {
         }
         // GIMZZY (DelusionFix's switch): the title's own TAA off while DLSS or FSR upscales, unless
         // the player set it.
-        let mut written = ultra(o.def).or_else(|| o.written());
+        // larp-winner: `graphics = performance` or `low` counts from the title's own value, so the
+        // value kept at the first look is the base (a later look reads what was written here).
+        let own_value = if first { was } else { o.title.unwrap_or(was) };
+        let mut written = ultra(o.def).or_else(|| o.written()).or_else(|| {
+            (o.def.page == Page::Untested)
+                .then(|| lower(o.def.key, GFX_LOWER.load(std::sync::atomic::Ordering::Relaxed), own_value))
+                .flatten()
+        });
         if written.is_none() && o.def.key == "taa" && std::env::var_os("LARP_BYPASS_GAME_TAA").is_some_and(|v| v == "1") && larp_gpu::dlss::on() {
             written = Some(0.0);
         }
@@ -947,6 +961,99 @@ fn ultra(def: &Setting) -> Option<f64> {
     }
     let top = def.choices.last()?;
     (top.text == "ultra" || (def.key.starts_with("rt_") && top.text == "on")).then_some(top.value)
+}
+
+/// larp-winner `graphics = performance` (1) or `low` (2), for slower cards: the title's quality
+/// settings that cost the card most, lowered from the title's own value `title`.
+/// Performance: one level under the title's (counted from ultra at most, never under low), and
+/// the detail distances at 0.75. Low: the lowest level, distances at 0.5. Ray tracing has its own
+/// setting and textures cost memory, not frame rate: both are left alone. `None`: not lowered.
+static GFX_LOWER: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+
+const LOWERED_LEVELS: &[&str] = &[
+    "lighting_quality",
+    "global_illumination_quality",
+    "volumetrics_quality",
+    "water_quality",
+    "particle_quality",
+    "reflection_quality",
+    "mirror_quality",
+    "local_shadow_quality",
+    "directional_shadow_quality",
+    "subsurface_scatter_quality",
+    "alpha_transmission",
+    "tessellation",
+    "decal_quality",
+    "deepsurface_quality",
+    "fur_display_quality",
+    "hair_simulation_quality",
+];
+const LOWERED_DISTANCES: &[&str] = &["lod_scale", "grass_lod"];
+
+fn lower(key: &str, level: u8, title: f64) -> Option<f64> {
+    if level == 0 || !title.is_finite() {
+        return None;
+    }
+    let to = if LOWERED_LEVELS.contains(&key) {
+        if level == 1 { (title.min(3.0) - 1.0).max(0.0) } else { 0.0 }
+    } else if LOWERED_DISTANCES.contains(&key) {
+        if level == 1 { 0.75 } else { 0.5 }
+    } else {
+        return None;
+    };
+    // Never raise: a title value already at or under the aim stays.
+    (to < title).then_some(to)
+}
+
+#[cfg(test)]
+mod lower_tests {
+    use super::lower;
+
+    #[test]
+    fn performance_is_one_level_down_and_low_is_the_lowest() {
+        assert_eq!(lower("lighting_quality", 0, 1.0), None);
+        assert_eq!(lower("lighting_quality", 1, 1.0), Some(0.0));
+        assert_eq!(lower("local_shadow_quality", 1, 2.0), Some(1.0));
+        assert_eq!(lower("local_shadow_quality", 2, 2.0), Some(0.0));
+        // The console's 4 (over ultra) counts as ultra.
+        assert_eq!(lower("volumetrics_quality", 1, 4.0), Some(2.0));
+        assert_eq!(lower("volumetrics_quality", 2, 4.0), Some(0.0));
+        // Already at low: nothing to write.
+        assert_eq!(lower("reflection_quality", 1, 0.0), None);
+        assert_eq!(lower("reflection_quality", 2, 0.0), None);
+    }
+
+    #[test]
+    fn distances_go_down_only() {
+        assert_eq!(lower("lod_scale", 1, 1.0), Some(0.75));
+        assert_eq!(lower("grass_lod", 2, 1.0), Some(0.5));
+        assert_eq!(lower("lod_scale", 1, 0.5), None);
+        assert_eq!(lower("lod_scale", 2, 0.5), None);
+    }
+
+    #[test]
+    fn ray_tracing_textures_and_the_rest_are_left_alone() {
+        for key in ["rt_directional_shadows", "rt_dynamic_shadows", "texture_quality", "tex_lod_scale_global", "taa", "motion_blur", "bvh_quality"] {
+            assert_eq!(lower(key, 1, 3.0), None, "{key}");
+            assert_eq!(lower(key, 2, 3.0), None, "{key}");
+        }
+        assert_eq!(lower("lighting_quality", 1, f64::NAN), None);
+    }
+
+    /// Every key named here is a setting the layer knows, with the levels or distances expected.
+    #[test]
+    fn every_lowered_key_is_a_known_setting_that_holds_the_value() {
+        for key in super::LOWERED_LEVELS.iter().chain(super::LOWERED_DISTANCES) {
+            let def = larp_game::settings::SETTINGS.iter().find(|s| s.key == *key).unwrap_or_else(|| panic!("{key} is no setting"));
+            for level in [1, 2] {
+                for title in [1.0, 2.0, 3.0, 4.0] {
+                    if let Some(v) = lower(key, level, title) {
+                        assert!(def.choices.iter().any(|c| c.value == v), "{key}: {v} is no choice");
+                    }
+                }
+            }
+        }
+    }
 }
 
 /// What `key` is written as: `written` (ours, or `None` to leave the title's `title`), raised
