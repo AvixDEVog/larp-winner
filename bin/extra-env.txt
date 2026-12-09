@@ -28,6 +28,6 @@ LARP_SAMPLER_ORDER=1
 #LARP_STREAM_FOLLOW=1
 
 # Optional, off: sharper texture filtering at flat angles (ground, roads). The first start with it
-# compiles many pipelines again, which can take hours; taking the line out goes back to the old
-# cache. Unit-tested, not yet run in game.
+# compiles some pipelines again (about a minute on the build PC); taking the line out goes back to
+# the old cache. Run in one short session only.
 #LARP_ANISOTROPY=16
