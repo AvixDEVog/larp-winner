@@ -1,8 +1,13 @@
-//! LARP Winner: the performance dashboard, in the output's top right corner
-//! ([`super::show_at_right`]). Toggled with F11 (`larp_hle`'s gameinput,
-//! [`super::perf::toggle_dashboard`]), shown from the start with
-//! `LARP_DASHBOARD=1`. It shows beside the performance panel (F9) and
-//! shares its sampler of frame times ([`super::perf`]).
+//! LARP Winner: the performance dashboard, in the output's top left corner
+//! ([`super::show_in_corner`]). F9 steps it (`larp_hle`'s gameinput,
+//! [`super::perf::toggle`]): all of it, then its small view ([`small`]: the
+//! rate, the 1% low, the card's busy share and its memory), then hidden;
+//! F11 shows or hides all of it ([`super::perf::toggle_dashboard`]). Shown
+//! from the start with `LARP_DASHBOARD=1` or `LARP_PERF_OVERLAY=1`. It
+//! shares GIMZZY's performance panel's sampler of frame times
+//! ([`super::perf`]); with `LARP_PERF_CLASSIC=1` that panel has F9 and the
+//! corner as before, and the dashboard is on F11 in the top right corner
+//! ([`super::show_at_right`]).
 //!
 //! **Every figure is a measurement, or the row says it has none.** Where
 //! each comes from:
@@ -450,12 +455,15 @@ pub(super) fn frame(now: Instant, ms: Option<f32>) {
 /// the dashboard anew every [`REFRESH`] from `times` (the last frames'
 /// times), `minute` (the last minute's) and `shown` (the rate presented at
 /// while frame generation runs).
-pub(super) fn refresh(now: Instant, times: &VecDeque<f32>, minute: &VecDeque<f32>, shown: Option<f64>) {
+/// Makes the dashboard anew from the counters as they stand, if it is time
+/// to (or `soon`: a key changed what shows): all of it, or its `small`
+/// view.
+pub(super) fn refresh(now: Instant, times: &VecDeque<f32>, minute: &VecDeque<f32>, shown: Option<f64>, small_view: bool, soon: bool) {
     let mut held = state();
     let s = held.get_or_insert_with(new_state);
     // The sampler refreshes twice as often; a little under the interval,
     // so that every second of its refreshes is taken.
-    if s.refreshed.is_some_and(|at| now.duration_since(at) < REFRESH - Duration::from_millis(50)) {
+    if !soon && s.refreshed.is_some_and(|at| now.duration_since(at) < REFRESH - Duration::from_millis(50)) {
         return;
     }
     let began = Instant::now();
@@ -533,7 +541,9 @@ pub(super) fn refresh(now: Instant, times: &VecDeque<f32>, minute: &VecDeque<f32
         long: s.long.iter().map(|l| (now.duration_since(l.at).as_secs_f32(), l.ms, l.cause)).collect(),
         cost_us: [BUILD_US.load(Relaxed), DRAW_US.load(Relaxed)],
     };
-    super::show_at_right(panel(&figures));
+    let made = if small_view { small(&figures) } else { panel(&figures) };
+    // Where GIMZZY's panel has F9 and its corner, the dashboard is at the right.
+    if super::perf::classic() { super::show_at_right(made) } else { super::show_in_corner(made) }
     BUILD_US.store(began.elapsed().as_micros().min(u128::from(u32::MAX)) as u32, Relaxed);
 }
 
@@ -628,8 +638,8 @@ struct Figures {
 
 /// The rate frame generation presents at, as the panel shows it.
 const GENERATED: [u8; 3] = [132, 204, 148];
-/// The card's memory in use, and in use past the budget.
-const IN_USE: [u8; 3] = [86, 156, 255];
+/// The card's memory in use past the budget (within it, the bar has the
+/// picked colour).
 const OVER: [u8; 3] = [228, 182, 100];
 /// Long frames shown each on a row of its own: the last ones.
 const LONG_SHOWN: usize = 3;
@@ -666,7 +676,9 @@ fn section(rows: &mut Vec<Row>, name: &str, note: &str) {
     rows.push(Row { band: Band::Rule, spans: Vec::new() });
     let note = cut(note.to_string(), (COLUMNS as usize).saturating_sub(name.chars().count() + 1));
     let at = COLUMNS - note.chars().count() as u16;
-    rows.push(Row { band: Band::Plain, spans: vec![span(0, name, Tone::Heading), span(at, note, Tone::Dim)] });
+    // The name in the picked colour: colour marks the panel's parts, and
+    // what is unusual (amber); the figures themselves are plain.
+    rows.push(Row { band: Band::Plain, spans: vec![span(0, name, Tone::Rgb(super::accent())), span(at, note, Tone::Dim)] });
 }
 
 /// A whole number with commas between its thousands.
@@ -702,17 +714,10 @@ fn share(part: u64, rest: u64) -> Option<String> {
     Some(format!("{:.1} %", 100.0 * part as f64 / all as f64))
 }
 
-/// The dashboard of `f`.
-fn panel(f: &Figures) -> Panel {
-    let none = || "-".to_string();
-    let mut rows = vec![Row {
-        band: Band::Plain,
-        spans: vec![span(0, "LARP WINNER", Tone::Heading), span(12, "performance", Tone::Dim), span(COLUMNS - 9, "F11 hides", Tone::Dim)],
-    }];
-
-    // Frames: the rate large, the presented rate in brackets after it, and
-    // the frame time at the right; the last frames as bars; the lows.
-    section(&mut rows, "FRAMES", "lows over the last minute");
+/// The title's rate large, the rate presented at in brackets after it
+/// while frame generation runs, and the frame time at the right where
+/// `columns` have room for it.
+fn head(f: &Figures, columns: u16) -> Row {
     let mut head = Vec::new();
     match f.native {
         Some((fps, ms)) => {
@@ -727,14 +732,70 @@ fn panel(f: &Figures) -> Panel {
             }
             head.push(span(after, "fps", Tone::Dim));
             let time = cut(format!("{ms:.1} ms"), 10);
-            head.push(span(COLUMNS - time.chars().count() as u16, time, Tone::Value));
+            let at = columns.saturating_sub(time.chars().count() as u16);
+            if at > after + 3 {
+                head.push(span(at, time, Tone::Text));
+            }
         }
         None => {
             head.push(span(0, "-", Tone::Dim));
             head.push(span(3, "fps", Tone::Dim));
         }
     }
-    rows.push(Row { band: Band::Head, spans: head });
+    Row { band: Band::Head, spans: head }
+}
+
+/// The small view's width in characters.
+const SMALL_COLUMNS: u16 = 24;
+
+/// The dashboard's small view of `f`: what a player glances at. The rate
+/// (and the presented one), the last minute's 1% low, how busy the card is
+/// with the game and its memory against what it is allowed, amber past it.
+fn small(f: &Figures) -> Panel {
+    let row = |label: &str, value: String, tone: Tone| {
+        let room = (SMALL_COLUMNS as usize).saturating_sub(label.chars().count() + 1);
+        let value = cut(value, room);
+        let at = SMALL_COLUMNS - value.chars().count() as u16;
+        Row { band: Band::Plain, spans: vec![span(0, label, Tone::Dim), span(at, value, tone)] }
+    };
+    let or_none = |value: Option<String>| value.map_or(("-".to_string(), Tone::Dim), |v| (v, Tone::Text));
+    let (low, low_tone) = or_none(f.lows.map(|[hundredth, ..]| format!("{:.0} fps", 1000.0 / hundredth.max(0.001))));
+    let (busy, busy_tone) = or_none(f.busy.map(|busy| format!("{busy:.0} %")));
+    let (card, card_tone) = match &f.video {
+        Some(v) => {
+            let tone = if v.used > v.budget { Tone::Fixed } else { Tone::Text };
+            (format!("{:.1} of {:.1} GB", gb(v.used), gb(v.budget)), tone)
+        }
+        None => ("-".to_string(), Tone::Dim),
+    };
+    let rows = vec![
+        head(f, SMALL_COLUMNS),
+        row("1% low", low, low_tone),
+        row("GPU", busy, busy_tone),
+        row("VRAM", card, card_tone),
+        row("LARP Winner", "F9 hides".to_string(), Tone::Dim),
+    ];
+    Panel { columns: SMALL_COLUMNS, rows }
+}
+
+/// The dashboard of `f`.
+fn panel(f: &Figures) -> Panel {
+    let none = || "-".to_string();
+    // What the key that brought it does next.
+    let key = if super::perf::classic() { "F11 hides" } else { "F9: small view" };
+    let mut rows = vec![Row {
+        band: Band::Plain,
+        spans: vec![
+            span(0, "LARP WINNER", Tone::Heading),
+            span(12, "performance", Tone::Dim),
+            span(COLUMNS - key.len() as u16, key, Tone::Dim),
+        ],
+    }];
+
+    // Frames: the rate large, the presented rate in brackets after it, and
+    // the frame time at the right; the last frames as bars; the lows.
+    section(&mut rows, "FRAMES", "lows over the last minute");
+    rows.push(head(f, COLUMNS));
     let usual = median(f.times.iter().copied()).unwrap_or(0.0);
     let top = f.times.iter().copied().fold(1000.0 / 30.0, f32::max);
     let bars = f
@@ -748,8 +809,8 @@ fn panel(f: &Figures) -> Panel {
     rows.push(Row { band: Band::Bars(bars), spans: Vec::new() });
     match f.lows {
         Some([hundredth, thousandth, longest]) => {
-            rows.push(line("1% low", rate_and_time(hundredth), Tone::Value));
-            rows.push(line("0.1% low", rate_and_time(thousandth), Tone::Value));
+            rows.push(line("1% low", rate_and_time(hundredth), Tone::Text));
+            rows.push(line("0.1% low", rate_and_time(thousandth), Tone::Text));
             rows.push(line("longest frame", rate_and_time(longest), Tone::Dim));
         }
         None => {
@@ -766,14 +827,14 @@ fn panel(f: &Figures) -> Panel {
         (None, _) => line("frame generation", "off", Tone::Dim),
     });
     rows.push(match f.jitter {
-        Some(ms) => line("frame pacing", format!("{ms:.1} ms change per frame"), Tone::Value),
+        Some(ms) => line("frame pacing", format!("{ms:.1} ms change per frame"), Tone::Text),
         None => line("frame pacing", none(), Tone::Dim),
     });
 
     // The card: the layer's clock, the system's count, the waits.
     section(&mut rows, "GPU", "");
     rows.push(match f.busy {
-        Some(busy) => line("busy with this game", format!("{busy:.0} %"), Tone::Value),
+        Some(busy) => line("busy with this game", format!("{busy:.0} %"), Tone::Text),
         None => line("busy with this game", none(), Tone::Dim),
     });
     match f.load.as_ref().and_then(|l| l.card.as_ref()) {
@@ -782,8 +843,8 @@ fn panel(f: &Figures) -> Panel {
             ours.sort_by(|a, b| b.1.total_cmp(&a.1));
             let text: Vec<String> = ours.iter().take(2).map(|(kind, v)| format!("{kind} {v:.0} %")).collect();
             let text = if text.is_empty() { "nothing".to_string() } else { text.join(", ") };
-            rows.push(line("Windows' count, 5 s", text, Tone::Value));
-            rows.push(line("used by other programs", format!("{others:.0} %"), Tone::Value));
+            rows.push(line("Windows' count, 5 s", text, Tone::Text));
+            rows.push(line("used by other programs", format!("{others:.0} %"), Tone::Text));
         }
         None => {
             rows.push(line("Windows' count, 5 s", none(), Tone::Dim));
@@ -792,7 +853,7 @@ fn panel(f: &Figures) -> Panel {
     }
     rows.push(match f.waits {
         Some([stood, graphics, compute]) => {
-            line("GPU waits", format!("game {stood:.1}, queues {graphics:.1}/{compute:.1} ms/frame"), Tone::Value)
+            line("GPU waits", format!("game {stood:.1}, queues {graphics:.1}/{compute:.1} ms/frame"), Tone::Text)
         }
         None => line("GPU waits", none(), Tone::Dim),
     });
@@ -803,13 +864,13 @@ fn panel(f: &Figures) -> Panel {
     rows.push(match process {
         Some(all) if f.processors > 0 => {
             let of_pc = all / f64::from(f.processors);
-            line("this game", format!("{:.1} cores, {of_pc:.0} % of the CPU", all / 100.0), Tone::Value)
+            line("this game", format!("{:.1} cores, {of_pc:.0} % of the CPU", all / 100.0), Tone::Text)
         }
-        Some(all) => line("this game", format!("{:.1} cores", all / 100.0), Tone::Value),
+        Some(all) => line("this game", format!("{:.1} cores", all / 100.0), Tone::Text),
         None => line("this game", none(), Tone::Dim),
     });
     rows.push(match f.load.as_ref().and_then(|l| l.pc) {
-        Some(pc) => line("all programs", format!("{pc:.0} % of the CPU"), Tone::Value),
+        Some(pc) => line("all programs", format!("{pc:.0} % of the CPU"), Tone::Text),
         None => line("all programs", none(), Tone::Dim),
     });
     let threads = f.load.as_ref().map_or(&[][..], |l| &l.threads[..]);
@@ -819,7 +880,7 @@ fn panel(f: &Figures) -> Panel {
                 let value = cut(format!("{percent:.0} %"), 8);
                 let label = cut(thread_words(label), (COLUMNS as usize).saturating_sub(value.chars().count() + 3));
                 let at = COLUMNS - value.chars().count() as u16;
-                Row { band: Band::Plain, spans: vec![span(1, label, Tone::Text), span(at, value, Tone::Value)] }
+                Row { band: Band::Plain, spans: vec![span(1, label, Tone::Text), span(at, value, Tone::Text)] }
             }
             None if i == 0 && process.is_none() => line(" busiest threads", none(), Tone::Dim),
             None if i == 0 => line(" busiest threads", "none over 10 %", Tone::Dim),
@@ -829,16 +890,16 @@ fn panel(f: &Figures) -> Panel {
 
     // Memory.
     section(&mut rows, "MEMORY", "");
-    rows.push(line("game's memory", format!("{:.1} GB in RAM, {:.1} committed", gb(f.working_set), gb(f.commit)), Tone::Value));
-    rows.push(line("free RAM on the PC", format!("{:.1} GB", gb(f.pc_free)), Tone::Value));
+    rows.push(line("game's memory", format!("{:.1} GB in RAM, {:.1} committed", gb(f.working_set), gb(f.commit)), Tone::Text));
+    rows.push(line("free RAM on the PC", format!("{:.1} GB", gb(f.pc_free)), Tone::Text));
     match f.video {
         Some(v) => {
             let over = v.used > v.budget;
             let text = format!("{:.1} of {:.1} GB allowed, target {:.1}", gb(v.used), gb(v.budget), gb(v.target));
-            rows.push(line("VRAM", text, if over { Tone::Fixed } else { Tone::Value }));
+            rows.push(line("VRAM", text, if over { Tone::Fixed } else { Tone::Text }));
             let scale = v.budget.max(v.used).max(1);
             let of = |bytes: u64| (u128::from(bytes) * u128::from(u16::MAX) / u128::from(scale)) as u16;
-            let parts = vec![(of(v.used), if over { OVER } else { IN_USE })];
+            let parts = vec![(of(v.used), if over { OVER } else { super::accent() })];
             rows.push(Row { band: Band::Meter { parts, mark: Some(of(v.target.min(scale))), thick: 4 }, spans: Vec::new() });
         }
         None => {
@@ -851,13 +912,13 @@ fn panel(f: &Figures) -> Panel {
     } else {
         let rising = |v: Option<f32>| v.map_or_else(none, signed);
         let (commit, card) = (rising(f.trend.commit), rising(f.trend.card));
-        line(&format!("growth, {:.0} min", f.trend.minutes), format!("memory {commit}, VRAM {card} MB/min"), Tone::Value)
+        line(&format!("growth, {:.0} min", f.trend.minutes), format!("memory {commit}, VRAM {card} MB/min"), Tone::Text)
     });
     rows.push(match f.trend.leak {
         Leak::Watching(minutes) => {
             line("leak check", format!("checking, {minutes:.0} of {:.0} min needed", LEAK_LEAST_S / 60.0), Tone::Dim)
         }
-        Leak::Level(minutes) => line("leak check", format!("no steady rise in {minutes:.0} min"), Tone::Value),
+        Leak::Level(minutes) => line("leak check", format!("no steady rise in {minutes:.0} min"), Tone::Text),
         Leak::Rising { card, mb_per_min, minutes } => {
             let what = if card { "VRAM" } else { "memory" };
             line("leak check", format!("rising: {what} {} MB/min, {minutes:.0} min", signed(mb_per_min)), Tone::Fixed)
@@ -868,7 +929,7 @@ fn panel(f: &Figures) -> Panel {
     section(&mut rows, "SHADERS", "since the game started");
     let limit = f.cache_limit.map_or("no limit".to_string(), |bytes| format!("limit {:.0} GB", gb(bytes)));
     rows.push(match f.cache {
-        Some(cache) => line("cache on disk", format!("{:.1} GB (at 5 min), {limit}", gb(cache.bytes)), Tone::Value),
+        Some(cache) => line("cache on disk", format!("{:.1} GB (at 5 min), {limit}", gb(cache.bytes)), Tone::Text),
         None => line("cache on disk", format!("measured 5 min in, {limit}"), Tone::Dim),
     });
     if let Some(cache) = f.cache.filter(|c| c.removed > 0) {
@@ -877,12 +938,12 @@ fn panel(f: &Figures) -> Panel {
     }
     let (found, anew) = f.translated;
     rows.push(match share(found, anew) {
-        Some(hit) => line("translated from cache", format!("{hit}, {} new", thousands(anew)), Tone::Value),
+        Some(hit) => line("translated from cache", format!("{hit}, {} new", thousands(anew)), Tone::Text),
         None => line("translated from cache", none(), Tone::Dim),
     });
     let p = f.pipelines;
     rows.push(match share(p.loaded, p.made) {
-        Some(hit) => line("compiled from cache", format!("{hit}, {} new", thousands(p.made)), Tone::Value),
+        Some(hit) => line("compiled from cache", format!("{hit}, {} new", thousands(p.made)), Tone::Text),
         None => line("compiled from cache", none(), Tone::Dim),
     });
     let workers = format!("{} threads", p.workers);
@@ -896,30 +957,30 @@ fn panel(f: &Figures) -> Panel {
         (n > 0).then(|| format!("average {:.1}, longest {:.0} ms", total as f64 / 1e3 / n as f64, longest as f64 / 1e3))
     };
     rows.push(match took(f.creation[1]) {
-        Some(text) => line("compile time", text, Tone::Value),
+        Some(text) => line("compile time", text, Tone::Text),
         None => line("compile time", "nothing compiled yet", Tone::Dim),
     });
     rows.push(match took(f.creation[0]) {
-        Some(text) => line("cache load time", text, Tone::Value),
+        Some(text) => line("cache load time", text, Tone::Text),
         None => line("cache load time", none(), Tone::Dim),
     });
     let waited = format!("{} waited, {} skipped", thousands(p.draw_waits), thousands(p.left_out));
-    rows.push(line("draws not ready", waited, if p.draw_waits + p.left_out > 0 { Tone::Value } else { Tone::Dim }));
+    rows.push(line("draws not ready", waited, if p.draw_waits + p.left_out > 0 { Tone::Text } else { Tone::Dim }));
 
     // Streaming.
     section(&mut rows, "STREAMING", "game data loaded as you play");
     rows.push(match f.pool {
         Some((used, budget)) => {
-            line("streaming memory", format!("{:.0} of {:.0} MB", mb(used), mb(budget)), Tone::Value)
+            line("streaming memory", format!("{:.0} of {:.0} MB", mb(used), mb(budget)), Tone::Text)
         }
         None => line("streaming memory", none(), Tone::Dim),
     });
     rows.push(match f.streamed {
-        Some([into, out]) => line("added / freed", format!("{into:.1} / {out:.1} MB/s"), Tone::Value),
+        Some([into, out]) => line("added / freed", format!("{into:.1} / {out:.1} MB/s"), Tone::Text),
         None => line("added / freed", none(), Tone::Dim),
     });
     rows.push(match f.copied {
-        Some(copied) => line("game data copied per frame", format!("{copied:.1} MB"), Tone::Value),
+        Some(copied) => line("game data copied per frame", format!("{copied:.1} MB"), Tone::Text),
         None => line("game data copied per frame", none(), Tone::Dim),
     });
 
@@ -927,7 +988,7 @@ fn panel(f: &Figures) -> Panel {
     // probable cause, and the causes counted.
     section(&mut rows, "STUTTER", "last minute, probable causes");
     if f.long.is_empty() {
-        rows.push(line("long frames", "none", Tone::Value));
+        rows.push(line("long frames", "none", Tone::Text));
     } else {
         let longest = f.long.iter().map(|l| l.1).fold(0.0f32, f32::max);
         rows.push(line("long frames", format!("{}, longest {longest:.0} ms", f.long.len()), Tone::Fixed));
@@ -952,7 +1013,7 @@ fn panel(f: &Figures) -> Panel {
     rows.push(if counted.is_empty() {
         Row { band: Band::Plain, spans: Vec::new() }
     } else {
-        line("causes", counted.join(", "), Tone::Value)
+        line("causes", counted.join(", "), Tone::Text)
     });
 
     // The dashboard's own cost, and the base it is built on.
@@ -1131,7 +1192,33 @@ mod tests {
     fn every_row_fits_whatever_the_figures() {
         for figures in [empty(), made_up(), at_most()] {
             check_fits(&panel(&figures));
+            check_fits(&small(&figures));
         }
+    }
+
+    #[test]
+    fn the_small_view_is_five_rows_of_what_was_measured() {
+        let text = |f: &Figures| -> Vec<String> {
+            small(f).rows.iter().map(|r| r.spans.iter().map(|s| s.text.as_str()).collect::<Vec<_>>().join("|")).collect()
+        };
+        // Nothing measured: each row says so, and the panel is the same size.
+        assert_eq!(text(&empty()), ["-|fps", "1% low|-", "GPU|-", "VRAM|-", "LARP Winner|F9 hides"]);
+        let made = text(&made_up());
+        assert_eq!(made, ["61|(122)|fps|16.4 ms", "1% low|47 fps", "GPU|93 %", "VRAM|11.0 of 15.0 GB", "LARP Winner|F9 hides"]);
+        assert_eq!(small(&at_most()).rows.len(), 5);
+        assert_eq!(small(&made_up()).columns, SMALL_COLUMNS);
+        // Its figures are the whole dashboard's: the same low, the same share.
+        let whole: Vec<String> =
+            panel(&made_up()).rows.iter().map(|r| r.spans.iter().map(|s| s.text.as_str()).collect::<Vec<_>>().join("|")).collect();
+        assert!(whole.iter().any(|t| t.starts_with("1% low| 47 fps")), "{whole:#?}");
+        assert!(whole.iter().any(|t| t == "busy with this game|93 %"));
+        // Memory past what the card is allowed is amber, as on the whole one.
+        let mut over = made_up();
+        if let Some(v) = over.video.as_mut() {
+            v.used = v.budget + 1;
+        }
+        assert_eq!(small(&over).rows[3].spans[1].tone, Tone::Fixed);
+        assert_eq!(small(&made_up()).rows[3].spans[1].tone, Tone::Text);
     }
 
     #[test]
@@ -1355,7 +1442,7 @@ mod tests {
     #[test]
     fn shown_it_is_made_from_the_counters_and_hidden_it_lets_go() {
         use super::super::{Place, SLOTS, perf};
-        if ["LARP_DASHBOARD", "LARP_PERF_OVERLAY"].iter().any(|v| std::env::var_os(v).is_some()) {
+        if ["LARP_DASHBOARD", "LARP_PERF_OVERLAY", "LARP_PERF_CLASSIC"].iter().any(|v| std::env::var_os(v).is_some()) {
             println!("skipped: a switch of the environment shows a panel from the start");
             return;
         }
@@ -1367,11 +1454,45 @@ mod tests {
                 std::thread::sleep(Duration::from_millis(4));
             }
         };
-        assert!(!shows(Place::Right) && !perf::sampling());
+        let in_corner = || SLOTS[Place::Corner as usize].panel.lock().unwrap().clone().expect("a panel in the corner").1;
+        // F9 is the dashboard's: all of it in the left corner, then its
+        // small view, then nothing; each at the next frame, not the next
+        // refresh.
+        perf::set_classic(false);
+        assert!(!shows(Place::Right) && !shows(Place::Corner) && !perf::sampling());
+        perf::toggle();
+        frames_for(60);
+        assert!(shows(Place::Corner) && !shows(Place::Right) && perf::sampling());
+        assert_eq!(in_corner().columns, COLUMNS);
+        assert!(in_corner().rows[0].spans.iter().any(|s| s.text == "F9: small view"));
+        perf::toggle();
+        frames_for(60);
+        assert!(shows(Place::Corner) && !shows(Place::Right));
+        assert_eq!((in_corner().columns, in_corner().rows.len()), (SMALL_COLUMNS, 5));
+        check_fits(&in_corner());
+        // F11 from the small view: all of it; F11 again: hidden.
+        perf::toggle_dashboard();
+        frames_for(60);
+        assert_eq!(in_corner().columns, COLUMNS);
+        perf::toggle_dashboard();
+        assert!(!shows(Place::Corner) && state().is_none() && !perf::sampling());
+        frames_for(60);
+        assert!(!shows(Place::Corner) && !perf::sampling(), "a frame after it was hidden showed it again");
+        // F9's three steps end hidden, with everything let go.
+        perf::toggle();
+        perf::toggle();
+        frames_for(60);
+        assert!(shows(Place::Corner));
+        perf::toggle();
+        assert!(!shows(Place::Corner) && state().is_none() && !perf::sampling());
+        // With GIMZZY's panel on F9 (LARP_PERF_CLASSIC=1), as before: the
+        // dashboard on F11 at the right, the panel beside it.
+        perf::set_classic(true);
         perf::toggle_dashboard();
         frames_for(1300);
         assert!(shows(Place::Right) && !shows(Place::Corner) && perf::sampling());
         let (_, panel) = SLOTS[Place::Right as usize].panel.lock().unwrap().clone().expect("a dashboard");
+        assert!(panel.rows[0].spans.iter().any(|s| s.text == "F11 hides"));
         check_fits(&panel);
         let value = |label: &str| {
             let row = panel.rows.iter().find(|r| r.spans.first().is_some_and(|s| s.text == label));
@@ -1414,6 +1535,7 @@ mod tests {
         assert!(!shows(Place::Corner) && !perf::sampling());
         frames_for(50);
         assert!(!perf::sampling() && !shows(Place::Right) && !shows(Place::Corner));
+        perf::set_classic(false);
     }
 
     /// A long frame among steady ones is noted, with a cause.
@@ -1451,17 +1573,25 @@ mod tests {
             "most" => at_most(),
             _ => made_up(),
         };
+        // `LARP_TEST_DASH_SMALL=1`: the small view.
+        let small_view = std::env::var_os("LARP_TEST_DASH_SMALL").is_some();
+        let make = |f: &Figures| if small_view { small(f) } else { super::panel(f) };
         let began = Instant::now();
-        let mut panel = panel(&figures);
+        let mut panel = make(&figures);
         let built = began.elapsed();
-        let look = super::super::Look::corner(scale);
+        // `LARP_TEST_DASH_MENU=1`: drawn as the settings menu is, with its line around it.
+        let look = if std::env::var_os("LARP_TEST_DASH_MENU").is_some() {
+            super::super::Look::menu(scale.round().max(1.0) as u32)
+        } else {
+            super::super::Look::corner(scale)
+        };
         let began = Instant::now();
         let mut picture = super::super::raster(&panel, look);
         let drawn = began.elapsed();
         // Each kind of row again, for a time over many.
         let began = Instant::now();
         for _ in 0..50 {
-            panel = super::panel(&figures);
+            panel = make(&figures);
             picture = super::super::raster(&panel, look);
         }
         let each = began.elapsed() / 50;

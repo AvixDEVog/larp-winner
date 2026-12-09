@@ -191,7 +191,7 @@ pub(crate) fn hide_right() {
     take_away(Place::Right);
 }
 
-/// LARP Winner: the look the top right corner's panel is drawn with in an
+/// LARP Winner: the look a corner's panel (left or right) is drawn with in an
 /// output `width` x `height`: the corner's at `scale`, or at the next
 /// eighth below it at which the panel fits with `inset` pixels (before
 /// scaling) around it, down to a half; none if it does not fit at a half.
@@ -262,6 +262,8 @@ impl Look {
 
 /// The picked background and colour, as indices into [`BACKGROUNDS`] and
 /// [`ACCENTS`]; the menu, the compiling panel and F9 are all painted with them.
+/// (LARP Winner: on a see-through panel the corners are round as well, and a
+/// corner's panel has a faint line around it: [`RADIUS`], [`HAIRLINE`].)
 static THEME: [std::sync::atomic::AtomicUsize; 3] = [const { std::sync::atomic::AtomicUsize::new(0) }; 3];
 
 /// LARP Winner: how solid a panel's background is, of 255, by the picked
@@ -271,6 +273,11 @@ const OPACITY: [u8; 6] = [178, 255, 217, 140, 102, 64];
 /// LARP Winner: how solid the background right at a glyph is made, of 255,
 /// where the picked opacity is less: text keeps a darker edge to read by.
 const EDGE: u8 = 236;
+/// LARP Winner: a see-through panel's corners' radius before scaling, and
+/// how much lighter than its background the faint line around a panel that
+/// has no other is.
+const RADIUS: u32 = 10;
+const HAIRLINE: u8 = 56;
 
 /// LARP Winner: how solid panels' backgrounds are now, of 255 (255: solid,
 /// nothing blended). `LARP_PANEL_BLEND=0` keeps them solid whatever is
@@ -648,11 +655,6 @@ fn raster_at(panel: &Panel, look: Look, solid: u8) -> Picture {
             }
         }
     };
-    if !look.border {
-        // LARP Winner: a panel with no line around it has the picked colour
-        // along its top, as a title's band has.
-        fill(0, 0, width, px(2).max(1), accent());
-    }
     if look.border {
         fill(0, 0, width, one, shade(30));
         fill(0, height - one, width, height, shade(30));
@@ -856,6 +858,43 @@ fn raster_at(panel: &Panel, look: Look, solid: u8) -> Picture {
                             });
                         }
                     }
+                }
+            }
+        }
+    }
+    // LARP Winner: a see-through panel's corners are round, and one with no
+    // line around it has a faint one, as see-through as its background:
+    // against a dark frame its edge would not show. (The solid picture is
+    // left as it is: a panel copied onto the frame is GIMZZY's rectangle.)
+    if let Some(glass) = glass.as_mut() {
+        let mix = |a: [u8; 4], b: [u8; 4], by: f32| -> [u8; 4] {
+            std::array::from_fn(|n| (f32::from(a[n]) + (f32::from(b[n]) - f32::from(a[n])) * by + 0.5) as u8)
+        };
+        let line = if look.border { weigh(shade(30), 255) } else { weigh(shade(HAIRLINE), solid) };
+        if !look.border {
+            let (across, down) = (one.min(width), one.min(height));
+            for (x0, y0, x1, y1) in [(0, 0, width, down), (0, height - down, width, height), (0, 0, across, height), (width - across, 0, width, height)] {
+                for y in y0..y1 {
+                    glass[(y * width + x0) as usize..(y * width + x1) as usize].fill(line);
+                }
+            }
+        }
+        let r = px(RADIUS).min(width / 2).min(height / 2);
+        let (radius, thick) = (r as f32, one as f32);
+        for cy in 0..r {
+            for cx in 0..r {
+                // How far this pixel's middle is from the corner's arc's.
+                let (dx, dy) = (radius - cx as f32 - 0.5, radius - cy as f32 - 0.5);
+                let d = (dx * dx + dy * dy).sqrt();
+                // On the line that follows the arc, and past the arc.
+                let on = (d - (radius - thick) + 0.5).clamp(0.0, 1.0);
+                if on <= 0.0 {
+                    continue;
+                }
+                let out = (d - radius + 0.5).clamp(0.0, 1.0);
+                for (x, y) in [(cx, cy), (width - 1 - cx, cy), (cx, height - 1 - cy), (width - 1 - cx, height - 1 - cy)] {
+                    let at = (y * width + x) as usize;
+                    glass[at] = mix(mix(glass[at], line, on), [0; 4], out);
                 }
             }
         }
@@ -1296,12 +1335,14 @@ mod copy {
                 let s = scale(panel, width, height);
                 (s > 0).then(|| Look::menu(s))
             }
-            Place::Corner | Place::Top => {
+            Place::Top => {
                 let look = Look::corner(corner_scale(height));
                 let (w, h) = size(panel, &look);
                 (look.px(w + 2 * CORNER_INSET) <= width && look.px(h + 2 * CORNER_INSET) <= height).then_some(look)
             }
-            Place::Right => right_look(panel, corner_scale(height), CORNER_INSET, width, height),
+            // LARP Winner: the dashboard is tall, and is in the left corner
+            // unless GIMZZY's panel has it: drawn smaller where it would not fit.
+            Place::Corner | Place::Right => right_look(panel, corner_scale(height), CORNER_INSET, width, height),
         };
         let began = std::time::Instant::now();
         if let Some((number, picture, look)) = picture(place, d.number, solid, look_of) {
@@ -1365,7 +1406,8 @@ mod copy {
             d.number = number;
             d.scale = look.scale;
             d.inset = if place == Place::Middle { 0 } else { look.px(CORNER_INSET) };
-            if place == Place::Right {
+            // The dashboard's own cost: it is at the right where GIMZZY's panel has the corner.
+            if place == if super::perf::classic() { Place::Right } else { Place::Corner } {
                 super::dash::drawn_in(began.elapsed());
             }
         }
@@ -1762,6 +1804,15 @@ mod copy {
 /// LARP Winner: the see-through picture beside the solid one.
 #[cfg(test)]
 mod glass_tests {
+    /// Whether a pixel is on a see-through panel's outline: its line, or
+    /// the squares its round corners are in.
+    fn outline(look: Look, width: u32, height: u32, at: usize) -> bool {
+        let (x, y) = (at as u32 % width, at as u32 / width);
+        let (r, one) = (look.px(RADIUS), look.px(1).max(1));
+        let (from_side, from_end) = (x.min(width - 1 - x), y.min(height - 1 - y));
+        from_side < one || from_end < one || (from_side < r && from_end < r)
+    }
+
     use super::*;
 
     fn span(column: u16, text: &str, tone: Tone) -> Span {
@@ -1820,6 +1871,46 @@ mod glass_tests {
     }
 
     #[test]
+    fn a_see_through_panels_corners_are_round() {
+        for (look, share) in [(Look::corner(0.75), 178u8), (Look::corner(1.0), 102), (Look::corner(2.0), 178), (Look::menu(1), 178), (Look::menu(2), 64)] {
+            let picture = raster_at(&plain(), look, share);
+            let glass = picture.glass.as_ref().unwrap();
+            let (w, h) = (picture.width, picture.height);
+            let at = |x: u32, y: u32| glass[(y * w + x) as usize];
+            // The very corners show nothing of the panel, all four alike.
+            for corner in [at(0, 0), at(w - 1, 0), at(0, h - 1), at(w - 1, h - 1)] {
+                assert_eq!(corner, [0; 4], "{look:?}");
+            }
+            // The four corners mirror each other.
+            let r = look.px(RADIUS);
+            for y in 0..r {
+                for x in 0..r {
+                    let first = at(x, y);
+                    assert!(first == at(w - 1 - x, y) && first == at(x, h - 1 - y) && first == at(w - 1 - x, h - 1 - y), "{look:?} {x},{y}");
+                    assert!(first[..3].iter().all(|&c| c <= first[3]));
+                }
+            }
+            // The line around it: a menu's own, solid; a corner panel's faint
+            // one, as see-through as the background, and lighter than it.
+            let side = at(0, h / 2);
+            if look.border {
+                assert_eq!(side, weigh(shade(30), 255));
+            } else {
+                assert_eq!(side, weigh(shade(HAIRLINE), share));
+                assert_eq!(at(w / 2, 0), side);
+                assert_eq!(at(w / 2, h - 1), side);
+            }
+            // Where the arc meets the sides the line goes on: on the diagonal
+            // there is a texel of it between nothing and the background.
+            let diagonal: Vec<[u8; 4]> = (0..r).map(|n| at(n, n)).collect();
+            let lined = diagonal.iter().any(|t| t[3] > 0 && *t != weigh(shade(0), share));
+            assert!(diagonal[0] == [0; 4] && lined && diagonal[r as usize - 1] == weigh(shade(0), share), "{look:?}: {diagonal:?}");
+            // The solid picture has no round corners: it is copied as a rectangle.
+            assert_eq!(raster_at(&plain(), look, 255).pixels[0], if look.border { shade(30) } else { shade(0) });
+        }
+    }
+
+    #[test]
     fn dim_text_is_lighter_the_more_shows_through() {
         assert_eq!(ink(Tone::Dim, 255), tone(Tone::Dim));
         let lightness = |c: [u8; 3]| c.iter().map(|&v| u32::from(v)).sum::<u32>();
@@ -1848,6 +1939,10 @@ mod glass_tests {
                 let picture = raster_at(&plain(), look, share);
                 let glass = picture.glass.as_ref().unwrap();
                 for (at, (texel, solid)) in glass.iter().zip(&picture.pixels).enumerate() {
+                    // (But on its outline, which only the see-through picture has.)
+                    if outline(look, picture.width, picture.height, at) {
+                        continue;
+                    }
                     for n in 0..3 {
                         let over = f32::from(texel[n]) + f32::from(under[n]) * (1.0 - f32::from(texel[3]) / 255.0);
                         assert!((over - f32::from(solid[n])).abs() <= 2.5, "{look:?} at {share}: pixel {at} is {texel:?} for {solid:?}");
@@ -1866,12 +1961,13 @@ mod glass_tests {
                 let glass = picture.glass.as_ref().unwrap();
                 // No texel's colour is more than its alpha lets it be.
                 assert!(glass.iter().all(|t| t[..3].iter().all(|&c| c <= t[3])));
-                // No texel is more see-through than was picked.
-                assert!(glass.iter().all(|t| t[3] >= share));
-                // Under the first row's text, in the margin at the left, nothing
-                // is drawn and no glyph is near: the background by the picked share.
-                let empty = glass[(look.px(look.margin / 4) + picture.width * (picture.height - look.px(look.margin / 4) - 1)) as usize];
-                assert!(empty == weigh(shade(0), share) || empty == weigh(shade(30), 255), "an empty place at {share}: {empty:?}");
+                // No texel is more see-through than was picked, but where the corners are round.
+                let (w, h) = (picture.width, picture.height);
+                assert!(glass.iter().enumerate().all(|(at, t)| t[3] >= share || outline(look, w, h, at)));
+                // In the margin at the left, over the round corner at the bottom,
+                // nothing is drawn and no glyph is near: the background by the picked share.
+                let empty = glass[(look.px(look.margin / 4) + w * (h - look.px(RADIUS) - 2)) as usize];
+                assert_eq!(empty, weigh(shade(0), share), "an empty place at {share}");
                 // The text is solid where a glyph covers a pixel wholly, and
                 // the background right beside it more solid than far from it.
                 let solid = glass.iter().filter(|t| t[3] == 255).count();
@@ -1883,7 +1979,9 @@ mod glass_tests {
         // every texel that is not solid has a glyph's own edge on it.
         let picture = raster_at(&plain(), look, 240);
         let under = weigh(shade(0), 240);
-        assert!(picture.glass.unwrap().iter().all(|t| *t == under || t[3] == 255 || t[..3] != under[..3]));
+        let (w, h) = (picture.width, picture.height);
+        let glass = picture.glass.unwrap();
+        assert!(glass.iter().enumerate().all(|(at, t)| *t == under || t[3] == 255 || t[..3] != under[..3] || outline(look, w, h, at)));
     }
 
     #[test]

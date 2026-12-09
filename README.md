@@ -2,7 +2,7 @@
 
 My own fork of larp, tuned against stutter, pop-in and black or blocky shadows. Current version:
 **1.1.0**. It is a modified version of the GIMZZY build (V4.0.4), which is the base it started
-from: same launcher, same menus (F9 panel, F10 settings), same saves and settings folder.
+from: same launcher, same keys (F9 performance, F10 settings), same saves and settings folder.
 
 **No game files are in this package.** You need your own copy of the game's Xbox Series files.
 

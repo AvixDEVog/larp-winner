@@ -274,8 +274,10 @@ fn with_keys(pad: PadState, keys: &PadState) -> PadState {
     }
 }
 
-/// The performance panel's key, F9 (`larp_gpu::overlay::perf`): each
-/// press shows or hides the panel. The title is not given the key.
+/// The performance panel's key, F9 (`larp_gpu::overlay::perf`). LARP
+/// Winner: each press steps its dashboard: all of it, its small view,
+/// hidden (GIMZZY's own panel instead with `LARP_PERF_CLASSIC=1`). The
+/// title is not given the key.
 fn perf_key(mut keys: Vec<KeyState>) -> Vec<KeyState> {
     const F9: u8 = 0x78;
     static HELD: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
@@ -287,9 +289,9 @@ fn perf_key(mut keys: Vec<KeyState>) -> Vec<KeyState> {
     keys
 }
 
-/// LARP Winner: the performance dashboard's key, F11
-/// (`larp_gpu::overlay::perf::toggle_dashboard`): each press shows or hides
-/// it. The title is not given the key.
+/// LARP Winner: the performance dashboard's second key, F11
+/// (`larp_gpu::overlay::perf::toggle_dashboard`): each press shows all of
+/// it, or hides it if all of it shows. The title is not given the key.
 fn dash_key(mut keys: Vec<KeyState>) -> Vec<KeyState> {
     const F11: u8 = 0x7A;
     static HELD: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);

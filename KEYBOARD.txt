@@ -26,5 +26,6 @@ the title is driven as a pad, which has no such buttons. A click in menus does n
 
 F2   free the mouse pointer (again to lock it)
 F10  settings menu
-F9   performance panel
+F9   performance dashboard (again: small view, again: hidden)
+F11  performance dashboard, whole (again: hidden)
 Alt+Enter  borderless window

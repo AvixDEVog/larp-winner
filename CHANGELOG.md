@@ -55,7 +55,25 @@ below says how far the evidence goes: **played** (seen in real sessions on the b
   solid, twice a second; the card's cost of the blended draw is not measured.
 - **LARP Winner's own colour**: values, bars, tabs and title lines are ice blue unless you pick
   another under F10, Menu color. GIMZZY's magenta is still there as `magenta`, and a saved choice
-  is kept. The corner panels (F9, F11) have a line of the colour along their top.
+  is kept.
+- **F9 is the dashboard's key** (exe `6348A09F`). F9 steps: the whole dashboard, a small view,
+  hidden. It is in the top left corner, where GIMZZY's panel was (the game's own HUD is at the top
+  right). The small view is five rows: frame rate (and the rate on screen with frame generation),
+  frame time, 1% low, how busy the GPU is with the game, VRAM used of what is allowed (amber past
+  it). A key press redraws at the next frame, not at the next half second. F11 still shows or
+  hides the whole dashboard. `LARP_PERF_OVERLAY=1` now shows the dashboard from the start.
+  GIMZZY's own F9 panel is not removed: `LARP_PERF_CLASSIC=1` gives it F9 and the corner back,
+  with the dashboard on F11 at the top right as before. It is the only place that lists VRAM by
+  the layer's pools. Where the dashboard does not fit the window it is drawn smaller, down to
+  half size.
+- **Look**: on the dashboard the figures are plain white and colour means something: section
+  names and bars in the picked colour, amber for what needs a look, green for frame generation.
+  See-through panels have round corners, and a corner panel has a faint line around it so its
+  edge shows over a dark scene. The line along the top of corner panels is gone. A panel set to
+  `solid` is still GIMZZY's rectangle. Checked: unit tests (the F9 steps, the small view's rows
+  whatever was measured, the corners), and the blended draw on Windows' software graphics device
+  as before. Not yet seen in game. Cost, optimized test build at the 1080-line scale: whole
+  dashboard 1.4 ms per redraw see-through, 0.54 ms solid; small view 0.11 ms.
 - Not built yet: the dashboard's controls and presets (see `ROADMAP.md`).
 - **The cache folder's size is measured** once per run, five minutes in, on a low-priority thread,
   and logged (`disk cache: its size`). On the build PC: 14.8 GB in all, 60,411 translated shaders

@@ -18,11 +18,43 @@
 //! frame line's per-second figures ([`second`]) and the system's memory
 //! queries; no lock of the submission path is taken.
 //!
-//! LARP Winner: the sampler is shared with the performance dashboard
-//! ([`super::dash`], F11, [`toggle_dashboard`]): it runs while either
-//! shows, and is let go when both are hidden.
+//! LARP Winner: F9 is the performance dashboard's ([`super::dash`]), in
+//! this panel's corner: whole, then its small view, then hidden; F11 shows
+//! or hides the whole one ([`toggle_dashboard`]). This panel is GIMZZY's
+//! own and is as it was with `LARP_PERF_CLASSIC=1` ([`classic`]): F9 steps
+//! it, and the dashboard is beside it on F11, in the top right corner. The
+//! sampler is shared by the two: it runs while either shows, and is let go
+//! when both are hidden.
 
-use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU8, AtomicU32, AtomicU64, Ordering};
+
+/// LARP Winner: whether F9 is GIMZZY's own panel's (`LARP_PERF_CLASSIC=1`):
+/// 0 no, 1 yes, [`CLASSIC_UNREAD`] until the environment was read.
+static CLASSIC: AtomicU8 = AtomicU8::new(CLASSIC_UNREAD);
+const CLASSIC_UNREAD: u8 = 2;
+
+/// Whether the environment has the switch `name` on.
+fn switched_on(name: &str) -> bool {
+    std::env::var(name).is_ok_and(|v| !matches!(v.trim(), "" | "0"))
+}
+
+/// [`CLASSIC`], read from the environment the first time.
+pub(super) fn classic() -> bool {
+    match CLASSIC.load(Ordering::Acquire) {
+        CLASSIC_UNREAD => {
+            let on = switched_on("LARP_PERF_CLASSIC");
+            let _ = CLASSIC.compare_exchange(CLASSIC_UNREAD, u8::from(on), Ordering::AcqRel, Ordering::Acquire);
+            CLASSIC.load(Ordering::Acquire) == 1
+        }
+        on => on == 1,
+    }
+}
+
+/// The tests' [`CLASSIC`], whatever the environment has.
+#[cfg(test)]
+pub(super) fn set_classic(on: bool) {
+    CLASSIC.store(u8::from(on), Ordering::Release);
+}
 
 /// Toggles of the panel so far, odd while it shows; [`UNREAD`] until the
 /// environment was read.
@@ -35,7 +67,8 @@ fn toggles() -> u32 {
     if t != UNREAD {
         return t;
     }
-    let on = std::env::var("LARP_PERF_OVERLAY").is_ok_and(|v| !matches!(v.trim(), "" | "0"));
+    // LARP Winner: the switch is the dashboard's unless this panel is F9's.
+    let on = classic() && switched_on("LARP_PERF_OVERLAY");
     let _ = TOGGLES.compare_exchange(UNREAD, u32::from(on), Ordering::AcqRel, Ordering::Acquire);
     TOGGLES.load(Ordering::Acquire)
 }
@@ -46,53 +79,79 @@ const STATES: u32 = 3;
 const HIDDEN: u32 = 0;
 const COMPACT: u32 = 2;
 
-/// Steps the panel: hidden, whole, compact, hidden.
+/// F9. LARP Winner: steps the dashboard: hidden, whole, its small view,
+/// hidden. With [`classic`], steps GIMZZY's panel as before: hidden, whole,
+/// compact, hidden.
 pub fn toggle() {
     toggles();
     dashboard();
     // Under the sampler's lock, so that a panel being made as it is hidden
     // is not shown after.
     let mut sampler = sampler::lock();
+    if !classic() {
+        let next = match DASHBOARD.load(Ordering::Acquire) {
+            DASH_HIDDEN => DASH_WHOLE,
+            DASH_WHOLE => DASH_SMALL,
+            _ => DASH_HIDDEN,
+        };
+        set_dashboard(&mut sampler, next);
+        return;
+    }
     if TOGGLES.fetch_add(1, Ordering::AcqRel).wrapping_add(1) % STATES == HIDDEN {
         super::hide_corner();
         // The sampler lives on for the dashboard; with neither shown it
         // is let go, and the next shown starts anew.
-        if !DASHBOARD.load(Ordering::Acquire) {
+        if DASHBOARD.load(Ordering::Acquire) == DASH_HIDDEN {
             *sampler = None;
         }
     }
 }
 
-/// LARP Winner: whether the dashboard ([`super::dash`]) shows; from the
-/// start with `LARP_DASHBOARD=1`.
-static DASHBOARD: AtomicBool = AtomicBool::new(false);
+/// LARP Winner: what of the dashboard ([`super::dash`]) shows: nothing,
+/// all of it, or its small view. All of it from the start with
+/// `LARP_DASHBOARD=1`, and with `LARP_PERF_OVERLAY=1` where F9 is its key.
+static DASHBOARD: AtomicU8 = AtomicU8::new(DASH_HIDDEN);
+const DASH_HIDDEN: u8 = 0;
+const DASH_WHOLE: u8 = 1;
+const DASH_SMALL: u8 = 2;
 
 /// [`DASHBOARD`], the environment read the first time.
-fn dashboard() -> bool {
+fn dashboard() -> u8 {
     static READ: std::sync::Once = std::sync::Once::new();
     READ.call_once(|| {
-        if std::env::var("LARP_DASHBOARD").is_ok_and(|v| !matches!(v.trim(), "" | "0")) {
-            DASHBOARD.store(true, Ordering::Release);
+        if switched_on("LARP_DASHBOARD") || (!classic() && switched_on("LARP_PERF_OVERLAY")) {
+            DASHBOARD.store(DASH_WHOLE, Ordering::Release);
         }
     });
     DASHBOARD.load(Ordering::Acquire)
 }
 
-/// LARP Winner: shows or hides the dashboard (F11).
-pub fn toggle_dashboard() {
-    toggles();
-    dashboard();
-    // Under the sampler's lock, as [`toggle`].
-    let mut sampler = sampler::lock();
-    let on = !DASHBOARD.load(Ordering::Acquire);
-    DASHBOARD.store(on, Ordering::Release);
-    if !on {
-        super::hide_right();
+/// Sets [`DASHBOARD`] under the sampler's lock (as [`toggle`]): hidden, its
+/// place is emptied and what it kept let go, and the sampler with it unless
+/// GIMZZY's panel shows; shown otherwise than it was, it is made anew at the
+/// next frame rather than at the next refresh, so that the key answers at
+/// once.
+fn set_dashboard(sampler: &mut Option<sampler::Sampler>, to: u8) {
+    DASHBOARD.store(to, Ordering::Release);
+    if to == DASH_HIDDEN {
+        if classic() { super::hide_right() } else { super::hide_corner() }
         super::dash::hidden();
         if TOGGLES.load(Ordering::Acquire) % STATES == HIDDEN {
             *sampler = None;
         }
+    } else if let Some(s) = sampler.as_mut() {
+        s.soon();
     }
+}
+
+/// F11. LARP Winner: shows the whole dashboard, or hides it if the whole
+/// of it shows.
+pub fn toggle_dashboard() {
+    toggles();
+    let to = if dashboard() == DASH_WHOLE { DASH_HIDDEN } else { DASH_WHOLE };
+    // Under the sampler's lock, as [`toggle`].
+    let mut sampler = sampler::lock();
+    set_dashboard(&mut sampler, to);
 }
 
 /// Swap chain presents so far, on either path (the title's frames, and
@@ -208,7 +267,7 @@ mod sampler {
 
     use super::super::{Band, Panel, Row, Span, Tone};
     use crate::hostmem::{Place, Pool};
-    use super::{BUSY, COMPACT, COPIED, DASHBOARD, HIDDEN, Ordering, PRESENTS, STATES, TOGGLES, dashboard, toggles};
+    use super::{BUSY, COMPACT, COPIED, DASHBOARD, DASH_HIDDEN, DASH_SMALL, HIDDEN, Ordering, PRESENTS, STATES, TOGGLES, dashboard, toggles};
 
     /// The panel's width in characters. The graph has a bar for each three
     /// pixels of it before scaling ([`GRAPH`] frames).
@@ -244,6 +303,15 @@ mod sampler {
         refreshed: Option<Instant>,
         /// The presents' count at the last refreshes, oldest first.
         presents: VecDeque<(Instant, u64)>,
+        /// LARP Winner: the next frame refreshes, whenever the last did.
+        soon: bool,
+    }
+
+    impl Sampler {
+        /// The next frame makes what shows anew.
+        pub(super) fn soon(&mut self) {
+            self.soon = true;
+        }
     }
 
     static SAMPLER: Mutex<Option<Sampler>> = Mutex::new(None);
@@ -257,14 +325,14 @@ mod sampler {
     pub(crate) fn frame() {
         // Both read here, so that each has read the environment.
         let (panel, dash) = (toggles() % STATES != HIDDEN, dashboard());
-        if !panel && !dash {
+        if !panel && dash == DASH_HIDDEN {
             return;
         }
         let mut held = lock();
         // Again under the lock, which a toggle holds as it hides.
         let t = TOGGLES.load(Ordering::Acquire);
         let (panel, dash) = (t % STATES != HIDDEN, DASHBOARD.load(Ordering::Acquire));
-        if !panel && !dash {
+        if !panel && dash == DASH_HIDDEN {
             return;
         }
         let now = Instant::now();
@@ -278,6 +346,7 @@ mod sampler {
             minute_ms: 0.0,
             refreshed: None,
             presents: VecDeque::with_capacity(PRESENT_SAMPLES + 1),
+            soon: false,
         });
         s.toggles = t;
         let mut frame_ms = None;
@@ -295,10 +364,11 @@ mod sampler {
             frame_ms = Some(ms);
         }
         s.last = now;
-        if dash {
+        if dash != DASH_HIDDEN {
             super::super::dash::frame(now, frame_ms);
         }
-        if s.refreshed.is_some_and(|at| now.duration_since(at) < REFRESH) {
+        let soon = std::mem::take(&mut s.soon);
+        if !soon && s.refreshed.is_some_and(|at| now.duration_since(at) < REFRESH) {
             return;
         }
         s.refreshed = Some(now);
@@ -309,8 +379,8 @@ mod sampler {
         if panel {
             super::super::show_in_corner(s.panel());
         }
-        if dash {
-            super::super::dash::refresh(now, &s.times, &s.minute, s.shown());
+        if dash != DASH_HIDDEN {
+            super::super::dash::refresh(now, &s.times, &s.minute, s.shown(), dash == DASH_SMALL, soon);
         }
     }
 

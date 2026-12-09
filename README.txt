@@ -12,7 +12,7 @@ options.ini          the frame-rate cap, the game's budget for streamed textures
                      card whose memory fills), audio, mouse and keyboard, and whether to wait for
                      shader compiling; read at each launch, the file explains each line.
 
-In the game: F9 shows the performance panel (frame rate and time, memory); F10 the settings menu:
+In the game: F9 shows the performance dashboard (frame rate and time, GPU, memory, stutter causes); F10 the settings menu:
 the upscaler (DLSS or FSR) with its mode and sharpening, frame generation (by DLSS or FSR), fullscreen and
 Reflex, the frame-rate cap, a texture cache cap and the menu's background picture, kept for the next
 launch.

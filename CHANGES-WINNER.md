@@ -60,8 +60,9 @@ page wins. Unit-tested; not yet measured or looked at in game.
 
 ## After 1.1.0: F11 performance dashboard
 
-F11 shows and hides a dashboard in the top right corner (F9's panel stays as it was, top left; both
-can show). `LARP_DASHBOARD=1` shows it from the start. It costs nothing while hidden but one note of
+F9 steps a dashboard in the top left corner: all of it, a small view, hidden (F11 shows or hides
+all of it). GIMZZY's own F9 panel is kept behind `LARP_PERF_CLASSIC=1`, which also puts the
+dashboard back on F11 at the top right. `LARP_DASHBOARD=1` shows it from the start. It costs nothing while hidden but one note of
 memory every 10 seconds, which is what lets the leak check cover the run from its start.
 
 What it shows, all measured: the game's frame rate and the rate shown with frame generation, a graph
