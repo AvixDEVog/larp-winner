@@ -1688,6 +1688,7 @@ fn create() -> windows::core::Result<Host> {
         crate::vendor::at_device(&device);
         // Before Streamline, built-in passes or title pipelines create static samplers.
         crate::pipeline::samplers::prime(&device);
+        crate::cardbusy::start(); // `LARP_CARD_BUSY`: the card's use by the system's count
         crate::streamline::init(&device);
         crate::tdr::log();
         #[cfg(feature = "aftermath")]

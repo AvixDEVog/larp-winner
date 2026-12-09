@@ -11,14 +11,17 @@ was checked. "Measured" means bench laps and play sessions on the one build PC n
 | The state siblings of the pipelines you drew stay made after the start (same shaders, other state). | `LARP_KEEP_SIBLINGS=1` | Measured with the above. |
 | A draw whose pipeline is still being made is left out for that frame instead of freezing the game; urgent pipeline threads at top priority. These are larp's own switches, off in GIMZZY's package. | `LARP_COMPILE_ASYNC=1`, `LARP_URGENT_THREADS=1` | Measured: 8 in 10 freezes of 120 ms and more had a game thread waiting for a pipeline; none after. |
 | New code: idle pipeline makers help the urgent threads with first draws; a pipeline that loads quickly is waited for up to 8 ms a frame so the object does not show a frame late. | `LARP_URGENT_HELP=1`, `LARP_ASYNC_GRACE=8` | In use in play sessions; no A/B run of its own. |
-| The game's 25 static samplers are made first, in a fixed order, at every start. On NVIDIA a saved pipeline otherwise reads through whatever sampler sits at its saved place in that run (black or blocky shadows, dark surfaces, from the second start on). The code came with GIMZZY V4 (from DelusionFix), switched off there. | `LARP_SAMPLER_ORDER=1` | Offline: all 60,411 translated shaders of the build PC's cache use only those 25 samplers. Not yet run in game. |
-| New code: a texture slot written while its streamed texture was still loading read nothing until the game wrote it again. It is now filled by the same step that sends the texture's first levels. | in the exe; `LARP_CREATION_SLOTS=0` turns it off | Unit test; not yet run in game. The log says how many slots it filled. |
+| The game's 25 static samplers are made first, in a fixed order, at every start. On NVIDIA a saved pipeline otherwise reads through whatever sampler sits at its saved place in that run (black or blocky shadows, dark surfaces, from the second start on). The code came with GIMZZY V4 (from DelusionFix), switched off there. | `LARP_SAMPLER_ORDER=1` | Offline: all 60,411 translated shaders of the build PC's cache use only those 25 samplers. Played since: the black shadows are gone on the build PC. |
+| New code: a texture slot written while its streamed texture was still loading read nothing until the game wrote it again. It is now filled by the same step that sends the texture's first levels. | in the exe; `LARP_CREATION_SLOTS=0` turns it off | Unit test; played since, the log shows it filling slots. |
 | DLSS frame generation is not switched off and on while another program's window has the focus (it pauses by itself there). | in the exe | Code review against a session log that showed four such cycles. Not yet run in game. |
 | CPU fixes in the layer: the freed-slot cursor, the write-watch gap scan and its binary search, a half-size FFT convolver for audio. | in the exe | Bench laps. |
 | The log lists the game's own value of every known setting at the first apply. | in the exe | In use. |
 
 `configure.cmd` also takes a dragged folder (into its window or onto the file), the game's exe
 itself as an answer, and asks again after a wrong answer instead of closing.
+
+After 1.0.0: the log says every 5 s how busy the card is by Windows' own count, for this process by
+engine kind and for other programs (`LARP_CARD_BUSY=0` turns it off). One thread, nothing on a frame's path.
 
 ## Optional, off unless set
 

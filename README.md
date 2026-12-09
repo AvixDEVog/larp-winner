@@ -48,9 +48,10 @@ GIMZZY's behaviour for that part. `play-safe.cmd` starts with every switch off, 
 ## What was and was not tested
 
 Built and measured on one PC only (8-core Zen 5, RTX 5080 16 GB, 32 GB, Windows 11, driver 621.47).
-The stutter and pop-in changes ran in bench laps and play sessions there. The sampler order, the
-texture-slot fix and the frame-generation fix were checked by code review, unit tests and log
-analysis, **not yet in game**. Nothing here was run on AMD or Intel cards.
+The stutter and pop-in changes ran in bench laps and play sessions there. The sampler order and
+the texture-slot fix have since been played: black shadows and broken-looking objects are gone on
+that PC. The frame-generation fix and `LARP_STREAM_FOLLOW` were checked by code review and unit tests
+only. Nothing here was run on AMD or Intel cards.
 
 ## Windows Defender
 
