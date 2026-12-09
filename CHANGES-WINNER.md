@@ -74,7 +74,7 @@ out; streaming in and out; and the last minute's long frames, each with a probab
 
 A long frame's cause is what the layer's counters show moved during that frame, strongest evidence
 first. It is headed "probable" because it says what coincided; a frame none of the counters explains
-says "no layer counter moved" (the game itself, or something else on the PC).
+says "cause unknown" (the game itself, or something else on the PC).
 
 How it was checked: unit tests of every calculation; the layout drawn to an image by the game's own
 drawing code with sample, empty and extreme inputs (no row overlaps or runs past the edge, and it is

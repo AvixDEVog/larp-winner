@@ -30,6 +30,14 @@ below says how far the evidence goes: **played** (seen in real sessions on the b
   counted; streaming showed 0.0 where there is no streamed memory; the growth row's label and span;
   the cache size now says it is from 5 minutes in; the CPU rows no longer need Windows' GPU counters;
   one test depended on the system's timer.
+- **The dashboard's labels are written for a player new to the project** (exe `8AD872A0`): no
+  internal words ("the layer's clock", "pipelines", "streamed pool", "no layer counter moved"); the
+  game's memory as "in RAM" and "committed"; VRAM as used of what Windows allows, with the target;
+  shaders as "translated from cache" and "compiled from cache"; the long frames under STUTTER, their
+  causes as "waited on a shader compile", "waited for the GPU", "cause unknown"; "F11 hides" in the
+  title; the panel's cost as one figure. Same measurements, same rows, same size. Checked: unit
+  (46 tests of the touched modules) and the layout drawn again with sample, empty and extreme inputs.
+  Not yet seen in game.
 - Not built yet: the dashboard's controls and presets (see `ROADMAP.md`).
 - **The cache folder's size is measured** once per run, five minutes in, on a low-priority thread,
   and logged (`disk cache: its size`). On the build PC: 14.8 GB in all, 60,411 translated shaders

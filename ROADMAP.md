@@ -32,7 +32,7 @@ the user's local application data. The layer does not delete it.
 
 ## 2. F11 performance dashboard
 
-**Built (exe `F68FA31E`), not yet seen in game.** `crates/larp-gpu/src/overlay/dash.rs`, on the F9
+**Built (exe `8AD872A0`, labels reworded for new players), not yet seen in game.** `crates/larp-gpu/src/overlay/dash.rs`, on the F9
 panel's sampler and the overlay's drawing code, in a fourth overlay place (top right). The table
 says what each row is made from. Still to do here: the controls and presets (last rows), and a look
 at it in a real session: that every row moves as it should, what it costs with the game running

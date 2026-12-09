@@ -301,24 +301,24 @@ impl Cause {
     /// For a long frame's row.
     fn text(self) -> String {
         match self {
-            Cause::PipelineWait => "draw waited for a pipeline".to_string(),
-            Cause::CardWait(ms) => format!("waited for the card {ms:.0} ms"),
+            Cause::PipelineWait => "waited on a shader compile".to_string(),
+            Cause::CardWait(ms) => format!("waited for the GPU {ms:.0} ms"),
             Cause::Paging(faults) => format!("paging, {} faults", thousands(faults)),
-            Cause::Compiling(n) => format!("{n} pipeline{} compiling", if n == 1 { "" } else { "s" }),
-            Cause::Streaming(mb) => format!("streaming, {mb:.0} MB placed"),
-            Cause::Unseen => "no layer counter moved".to_string(),
+            Cause::Compiling(n) => format!("{n} shader{} compiling", if n == 1 { "" } else { "s" }),
+            Cause::Streaming(mb) => format!("streaming, {mb:.0} MB added"),
+            Cause::Unseen => "cause unknown".to_string(),
         }
     }
 
     /// For the tally of causes.
     fn word(self) -> &'static str {
         match self {
-            Cause::PipelineWait => "pipeline wait",
-            Cause::CardWait(_) => "card wait",
+            Cause::PipelineWait => "shader wait",
+            Cause::CardWait(_) => "GPU wait",
             Cause::Paging(_) => "paging",
             Cause::Compiling(_) => "compiling",
             Cause::Streaming(_) => "streaming",
-            Cause::Unseen => "unseen",
+            Cause::Unseen => "unknown",
         }
     }
 
@@ -655,6 +655,12 @@ fn line(label: &str, value: impl Into<String>, tone: Tone) -> Row {
     Row { band: Band::Plain, spans: vec![span(0, label, Tone::Dim), span(at, value, tone)] }
 }
 
+/// A thread's label in a player's words: one with no name is said to
+/// have none, before where it started.
+fn thread_words(label: &str) -> String {
+    label.replacen("started at ", "unnamed, ", 1)
+}
+
 /// A rule and a section's name under it, with a dim note at the right.
 fn section(rows: &mut Vec<Row>, name: &str, note: &str) {
     rows.push(Row { band: Band::Rule, spans: Vec::new() });
@@ -701,12 +707,12 @@ fn panel(f: &Figures) -> Panel {
     let none = || "-".to_string();
     let mut rows = vec![Row {
         band: Band::Plain,
-        spans: vec![span(0, "LARP WINNER", Tone::Heading), span(12, "performance", Tone::Dim), span(COLUMNS - 3, "F11", Tone::Dim)],
+        spans: vec![span(0, "LARP WINNER", Tone::Heading), span(12, "performance", Tone::Dim), span(COLUMNS - 9, "F11 hides", Tone::Dim)],
     }];
 
     // Frames: the rate large, the presented rate in brackets after it, and
     // the frame time at the right; the last frames as bars; the lows.
-    section(&mut rows, "FRAMES", "lows: last minute");
+    section(&mut rows, "FRAMES", "lows over the last minute");
     let mut head = Vec::new();
     match f.native {
         Some((fps, ms)) => {
@@ -754,21 +760,21 @@ fn panel(f: &Figures) -> Panel {
     }
     rows.push(match (f.shown, f.native) {
         (Some(shown), Some((fps, _))) if fps > 0.0 => {
-            line("frame generation", format!("{shown:.0} fps shown, x{:.1}", shown / f64::from(fps)), Tone::Rgb(GENERATED))
+            line("frame generation", format!("{shown:.0} fps on screen, x{:.1}", shown / f64::from(fps)), Tone::Rgb(GENERATED))
         }
-        (Some(shown), _) => line("frame generation", format!("{shown:.0} fps shown"), Tone::Rgb(GENERATED)),
+        (Some(shown), _) => line("frame generation", format!("{shown:.0} fps on screen"), Tone::Rgb(GENERATED)),
         (None, _) => line("frame generation", "off", Tone::Dim),
     });
     rows.push(match f.jitter {
-        Some(ms) => line("frame to frame", format!("{ms:.1} ms change"), Tone::Value),
-        None => line("frame to frame", none(), Tone::Dim),
+        Some(ms) => line("frame pacing", format!("{ms:.1} ms change per frame"), Tone::Value),
+        None => line("frame pacing", none(), Tone::Dim),
     });
 
     // The card: the layer's clock, the system's count, the waits.
     section(&mut rows, "GPU", "");
     rows.push(match f.busy {
-        Some(busy) => line("busy, the layer's clock", format!("{busy:.0} %"), Tone::Value),
-        None => line("busy, the layer's clock", none(), Tone::Dim),
+        Some(busy) => line("busy with this game", format!("{busy:.0} %"), Tone::Value),
+        None => line("busy with this game", none(), Tone::Dim),
     });
     match f.load.as_ref().and_then(|l| l.card.as_ref()) {
         Some((ours, others)) => {
@@ -776,42 +782,42 @@ fn panel(f: &Figures) -> Panel {
             ours.sort_by(|a, b| b.1.total_cmp(&a.1));
             let text: Vec<String> = ours.iter().take(2).map(|(kind, v)| format!("{kind} {v:.0} %")).collect();
             let text = if text.is_empty() { "nothing".to_string() } else { text.join(", ") };
-            rows.push(line("by Windows, 5 s", text, Tone::Value));
-            rows.push(line("other programs", format!("{others:.0} %"), Tone::Value));
+            rows.push(line("Windows' count, 5 s", text, Tone::Value));
+            rows.push(line("used by other programs", format!("{others:.0} %"), Tone::Value));
         }
         None => {
-            rows.push(line("by Windows, 5 s", none(), Tone::Dim));
-            rows.push(line("other programs", none(), Tone::Dim));
+            rows.push(line("Windows' count, 5 s", none(), Tone::Dim));
+            rows.push(line("used by other programs", none(), Tone::Dim));
         }
     }
     rows.push(match f.waits {
         Some([stood, graphics, compute]) => {
-            line("waits per frame", format!("card {stood:.1}, queues {graphics:.1}/{compute:.1} ms"), Tone::Value)
+            line("GPU waits", format!("game {stood:.1}, queues {graphics:.1}/{compute:.1} ms/frame"), Tone::Value)
         }
-        None => line("waits per frame", none(), Tone::Dim),
+        None => line("GPU waits", none(), Tone::Dim),
     });
 
     // The processors: the process in all, the PC, the busiest threads.
-    section(&mut rows, "CPU", "last 5 s");
+    section(&mut rows, "CPU", "last 5 s, threads in % of a core");
     let process = f.load.as_ref().and_then(|l| l.process);
     rows.push(match process {
         Some(all) if f.processors > 0 => {
             let of_pc = all / f64::from(f.processors);
-            line("this process", format!("{:.1} cores, {of_pc:.0} % of the PC", all / 100.0), Tone::Value)
+            line("this game", format!("{:.1} cores, {of_pc:.0} % of the CPU", all / 100.0), Tone::Value)
         }
-        Some(all) => line("this process", format!("{:.1} cores", all / 100.0), Tone::Value),
-        None => line("this process", none(), Tone::Dim),
+        Some(all) => line("this game", format!("{:.1} cores", all / 100.0), Tone::Value),
+        None => line("this game", none(), Tone::Dim),
     });
     rows.push(match f.load.as_ref().and_then(|l| l.pc) {
-        Some(pc) => line("whole PC", format!("{pc:.0} %"), Tone::Value),
-        None => line("whole PC", none(), Tone::Dim),
+        Some(pc) => line("all programs", format!("{pc:.0} % of the CPU"), Tone::Value),
+        None => line("all programs", none(), Tone::Dim),
     });
     let threads = f.load.as_ref().map_or(&[][..], |l| &l.threads[..]);
     for i in 0..THREADS_SHOWN {
         rows.push(match threads.get(i) {
             Some((percent, label)) => {
                 let value = cut(format!("{percent:.0} %"), 8);
-                let label = cut(label.clone(), (COLUMNS as usize).saturating_sub(value.chars().count() + 3));
+                let label = cut(thread_words(label), (COLUMNS as usize).saturating_sub(value.chars().count() + 3));
                 let at = COLUMNS - value.chars().count() as u16;
                 Row { band: Band::Plain, spans: vec![span(1, label, Tone::Text), span(at, value, Tone::Value)] }
             }
@@ -823,103 +829,103 @@ fn panel(f: &Figures) -> Panel {
 
     // Memory.
     section(&mut rows, "MEMORY", "");
-    rows.push(line("RAM in use / committed", format!("{:.1} / {:.1} GB", gb(f.working_set), gb(f.commit)), Tone::Value));
-    rows.push(line("PC memory free", format!("{:.1} GB", gb(f.pc_free)), Tone::Value));
+    rows.push(line("game's memory", format!("{:.1} GB in RAM, {:.1} committed", gb(f.working_set), gb(f.commit)), Tone::Value));
+    rows.push(line("free RAM on the PC", format!("{:.1} GB", gb(f.pc_free)), Tone::Value));
     match f.video {
         Some(v) => {
             let over = v.used > v.budget;
-            let text = format!("{:.1} / {:.1} / {:.1} GB", gb(v.used), gb(v.target), gb(v.budget));
-            rows.push(line("VRAM / target / budget", text, if over { Tone::Fixed } else { Tone::Value }));
+            let text = format!("{:.1} of {:.1} GB allowed, target {:.1}", gb(v.used), gb(v.budget), gb(v.target));
+            rows.push(line("VRAM", text, if over { Tone::Fixed } else { Tone::Value }));
             let scale = v.budget.max(v.used).max(1);
             let of = |bytes: u64| (u128::from(bytes) * u128::from(u16::MAX) / u128::from(scale)) as u16;
             let parts = vec![(of(v.used), if over { OVER } else { IN_USE })];
             rows.push(Row { band: Band::Meter { parts, mark: Some(of(v.target.min(scale))), thick: 4 }, spans: Vec::new() });
         }
         None => {
-            rows.push(line("VRAM / target / budget", none(), Tone::Dim));
+            rows.push(line("VRAM", none(), Tone::Dim));
             rows.push(Row { band: Band::Meter { parts: Vec::new(), mark: None, thick: 4 }, spans: Vec::new() });
         }
     }
     rows.push(if f.trend.commit.is_none() && f.trend.card.is_none() {
-        line("growth", format!("after {:.0} min of the run", TREND_LEAST_S / 60.0), Tone::Dim)
+        line("growth", format!("shown {:.0} min into the session", TREND_LEAST_S / 60.0), Tone::Dim)
     } else {
         let rising = |v: Option<f32>| v.map_or_else(none, signed);
         let (commit, card) = (rising(f.trend.commit), rising(f.trend.card));
-        line("growth", format!("commit {commit}, VRAM {card} MB/min, {:.0} min", f.trend.minutes), Tone::Value)
+        line(&format!("growth, {:.0} min", f.trend.minutes), format!("memory {commit}, VRAM {card} MB/min"), Tone::Value)
     });
     rows.push(match f.trend.leak {
         Leak::Watching(minutes) => {
-            line("leak check", format!("watching, {minutes:.0} of {:.0} min", LEAK_LEAST_S / 60.0), Tone::Dim)
+            line("leak check", format!("checking, {minutes:.0} of {:.0} min needed", LEAK_LEAST_S / 60.0), Tone::Dim)
         }
         Leak::Level(minutes) => line("leak check", format!("no steady rise in {minutes:.0} min"), Tone::Value),
         Leak::Rising { card, mb_per_min, minutes } => {
-            let what = if card { "VRAM" } else { "committed" };
-            line("leak check", format!("{what} {} MB/min for {minutes:.0} min", signed(mb_per_min)), Tone::Fixed)
+            let what = if card { "VRAM" } else { "memory" };
+            line("leak check", format!("rising: {what} {} MB/min, {minutes:.0} min", signed(mb_per_min)), Tone::Fixed)
         }
     });
 
     // Shaders and pipelines.
-    section(&mut rows, "SHADERS", "since the start");
+    section(&mut rows, "SHADERS", "since the game started");
     let limit = f.cache_limit.map_or("no limit".to_string(), |bytes| format!("limit {:.0} GB", gb(bytes)));
     rows.push(match f.cache {
-        Some(cache) => line("cache on disk", format!("{:.1} GB at 5 min, {limit}", gb(cache.bytes)), Tone::Value),
+        Some(cache) => line("cache on disk", format!("{:.1} GB (at 5 min), {limit}", gb(cache.bytes)), Tone::Value),
         None => line("cache on disk", format!("measured 5 min in, {limit}"), Tone::Dim),
     });
     if let Some(cache) = f.cache.filter(|c| c.removed > 0) {
         let text = format!("{} entries, {:.1} GB", thousands(cache.removed), gb(cache.removed_bytes));
-        rows.push(line("removed this run", text, Tone::Fixed));
+        rows.push(line("removed this session", text, Tone::Fixed));
     }
     let (found, anew) = f.translated;
     rows.push(match share(found, anew) {
-        Some(hit) => line("translated shaders", format!("{hit} cached, {} new", thousands(anew)), Tone::Value),
-        None => line("translated shaders", none(), Tone::Dim),
+        Some(hit) => line("translated from cache", format!("{hit}, {} new", thousands(anew)), Tone::Value),
+        None => line("translated from cache", none(), Tone::Dim),
     });
     let p = f.pipelines;
     rows.push(match share(p.loaded, p.made) {
-        Some(hit) => line("pipelines", format!("{hit} cached, {} new", thousands(p.made)), Tone::Value),
-        None => line("pipelines", none(), Tone::Dim),
+        Some(hit) => line("compiled from cache", format!("{hit}, {} new", thousands(p.made)), Tone::Value),
+        None => line("compiled from cache", none(), Tone::Dim),
     });
-    let workers = format!("{} workers", p.workers);
+    let workers = format!("{} threads", p.workers);
     rows.push(if p.waiting > 0 || p.making > 0 {
         let queued = p.waiting.saturating_sub(p.making);
         line("compiling", format!("{} now, {} queued, {workers}", p.making, thousands(queued)), Tone::Fixed)
     } else {
-        line("compiling", format!("idle, {workers}"), Tone::Dim)
+        line("compiling", format!("nothing now, {workers}"), Tone::Dim)
     });
     let took = |[n, total, longest]: [u64; 3]| {
-        (n > 0).then(|| format!("mean {:.1}, longest {:.0} ms", total as f64 / 1e3 / n as f64, longest as f64 / 1e3))
+        (n > 0).then(|| format!("average {:.1}, longest {:.0} ms", total as f64 / 1e3 / n as f64, longest as f64 / 1e3))
     };
     rows.push(match took(f.creation[1]) {
         Some(text) => line("compile time", text, Tone::Value),
-        None => line("compile time", "none compiled", Tone::Dim),
+        None => line("compile time", "nothing compiled yet", Tone::Dim),
     });
     rows.push(match took(f.creation[0]) {
-        Some(text) => line("load from cache", text, Tone::Value),
-        None => line("load from cache", none(), Tone::Dim),
+        Some(text) => line("cache load time", text, Tone::Value),
+        None => line("cache load time", none(), Tone::Dim),
     });
-    let waited = format!("{} waited, {} left out", thousands(p.draw_waits), thousands(p.left_out));
-    rows.push(line("draws", waited, if p.draw_waits + p.left_out > 0 { Tone::Value } else { Tone::Dim }));
+    let waited = format!("{} waited, {} skipped", thousands(p.draw_waits), thousands(p.left_out));
+    rows.push(line("draws not ready", waited, if p.draw_waits + p.left_out > 0 { Tone::Value } else { Tone::Dim }));
 
     // Streaming.
-    section(&mut rows, "STREAMING", "");
+    section(&mut rows, "STREAMING", "game data loaded as you play");
     rows.push(match f.pool {
         Some((used, budget)) => {
-            line("streamed pool", format!("{:.0} / {:.0} MB", mb(used), mb(budget)), Tone::Value)
+            line("streaming memory", format!("{:.0} of {:.0} MB", mb(used), mb(budget)), Tone::Value)
         }
-        None => line("streamed pool", none(), Tone::Dim),
+        None => line("streaming memory", none(), Tone::Dim),
     });
     rows.push(match f.streamed {
-        Some([into, out]) => line("in / out", format!("{into:.1} / {out:.1} MB/s"), Tone::Value),
-        None => line("in / out", none(), Tone::Dim),
+        Some([into, out]) => line("added / freed", format!("{into:.1} / {out:.1} MB/s"), Tone::Value),
+        None => line("added / freed", none(), Tone::Dim),
     });
     rows.push(match f.copied {
-        Some(copied) => line("copied per frame", format!("{copied:.1} MB"), Tone::Value),
-        None => line("copied per frame", none(), Tone::Dim),
+        Some(copied) => line("game data copied per frame", format!("{copied:.1} MB"), Tone::Value),
+        None => line("game data copied per frame", none(), Tone::Dim),
     });
 
     // Long frames: how many and the longest, the last ones each with its
     // probable cause, and the causes counted.
-    section(&mut rows, "LONG FRAMES", "last minute, probable cause");
+    section(&mut rows, "STUTTER", "last minute, probable causes");
     if f.long.is_empty() {
         rows.push(line("long frames", "none", Tone::Value));
     } else {
@@ -952,7 +958,7 @@ fn panel(f: &Figures) -> Panel {
     // The dashboard's own cost, and the base it is built on.
     rows.push(Row { band: Band::Rule, spans: Vec::new() });
     let [build, draw] = f.cost_us.map(|us| f64::from(us) / 1e3);
-    rows.push(line("this dashboard", format!("{build:.2} + {draw:.2} ms, twice a second"), Tone::Dim));
+    rows.push(line("this panel costs", format!("{:.2} ms, twice a second", build + draw), Tone::Dim));
     rows.push(line("LARP Winner", "based on GIMZZY V4", Tone::Dim));
     Panel { columns: COLUMNS, rows }
 }
@@ -1141,15 +1147,15 @@ mod tests {
     fn nothing_measured_shows_as_nothing() {
         let text: Vec<String> =
             panel(&empty()).rows.iter().map(|r| r.spans.iter().map(|s| s.text.as_str()).collect::<Vec<_>>().join("|")).collect();
-        for label in ["1% low", "busy, the layer's clock", "by Windows, 5 s", "whole PC", "pipelines", "streamed pool"] {
+        for label in ["1% low", "busy with this game", "Windows' count, 5 s", "all programs", "compiled from cache", "streaming memory"] {
             assert!(text.iter().any(|t| t == &format!("{label}|-")), "{label} should show no figure: {text:#?}");
         }
         assert!(text.iter().any(|t| t == "long frames|none"));
-        assert!(text.iter().any(|t| t == "leak check|watching, 0 of 20 min"));
-        assert!(text.iter().any(|t| t == "growth|after 2 min of the run"));
+        assert!(text.iter().any(|t| t == "leak check|checking, 0 of 20 min needed"));
+        assert!(text.iter().any(|t| t == "growth|shown 2 min into the session"));
         assert!(text.iter().any(|t| t == "cache on disk|measured 5 min in, no limit"));
         // Streaming has no rate where there is no streamed memory.
-        assert!(text.iter().any(|t| t == "in / out|-"));
+        assert!(text.iter().any(|t| t == "added / freed|-"));
     }
 
     #[test]
@@ -1158,25 +1164,28 @@ mod tests {
             panel(&made_up()).rows.iter().map(|r| r.spans.iter().map(|s| s.text.as_str()).collect::<Vec<_>>().join("|")).collect();
         for row in [
             "61|(122)|fps|16.4 ms",
-            "by Windows, 5 s|3D 88 %, Compute_0 7 %",
-            "this process|4.3 cores, 27 % of the PC",
-            "VRAM / target / budget|11.0 / 13.0 / 15.0 GB",
-            "growth|commit +3, VRAM -1 MB/min, 10 min",
+            "Windows' count, 5 s|3D 88 %, Compute_0 7 %",
+            "this game|4.3 cores, 27 % of the CPU",
+            "VRAM|11.0 of 15.0 GB allowed, target 13.0",
+            "growth, 10 min|memory +3, VRAM -1 MB/min",
             "leak check|no steady rise in 30 min",
-            "cache on disk|15.0 GB at 5 min, limit 30 GB",
-            "translated shaders|100.0 % cached, 3 new",
-            "pipelines|100.0 % cached, 12 new",
-            "compiling|2 now, 5 queued, 12 workers",
-            "compile time|mean 41.7, longest 310 ms",
-            "load from cache|mean 0.4, longest 9 ms",
-            "draws|3 waited, 240 left out",
-            "streamed pool|2310 / 3072 MB",
+            "cache on disk|15.0 GB (at 5 min), limit 30 GB",
+            "translated from cache|100.0 %, 3 new",
+            "compiled from cache|100.0 %, 12 new",
+            "compiling|2 now, 5 queued, 12 threads",
+            "compile time|average 41.7, longest 310 ms",
+            "cache load time|average 0.4, longest 9 ms",
+            "draws not ready|3 waited, 240 skipped",
+            "streaming memory|2310 of 3072 MB",
             "long frames|3, longest 61 ms",
-            "frame generation|122 fps shown, x2.0",
-            " 2 s ago   44 ms|no layer counter moved",
-            "12 s ago   48 ms|draw waited for a pipeline",
-            "31 s ago   61 ms|waited for the card 22 ms",
-            "causes|1 pipeline wait, 1 card wait, 1 unseen",
+            "frame generation|122 fps on screen, x2.0",
+            " 2 s ago   44 ms|cause unknown",
+            "12 s ago   48 ms|waited on a shader compile",
+            "31 s ago   61 ms|waited for the GPU 22 ms",
+            "causes|1 shader wait, 1 GPU wait, 1 unknown",
+            "game's memory|11.0 GB in RAM, 15.0 committed",
+            "GPU waits|game 0.4, queues 0.1/0.0 ms/frame",
+            "this panel costs|0.76 ms, twice a second",
         ] {
             assert!(text.iter().any(|t| t == row), "no row {row:?} in {text:#?}");
         }
@@ -1372,19 +1381,19 @@ mod tests {
         let head = panel.rows.iter().find(|r| r.band == Band::Head).expect("the rate's row");
         let fps: f32 = head.spans[0].text.parse().expect("a rate");
         assert!((20.0..=260.0).contains(&fps), "{fps} fps from frames 4 ms apart and the system's timer");
-        assert!(value("frame to frame").ends_with(" ms change"));
+        assert!(value("frame pacing").ends_with(" ms change per frame"));
         // This process's memory, and the PC's: real, so not nothing (a
         // test's own memory is too little to show in GB with a decimal).
         let [commit, working_set, faults] = crate::host::memory_counters();
         assert!(commit > 1 << 20 && working_set > 1 << 20 && faults > 0, "{commit} {working_set} {faults}");
-        let ram = value("RAM in use / committed");
-        assert!(ram.ends_with(" GB") && ram.split(' ').next().unwrap().parse::<f32>().is_ok(), "{ram}");
-        assert!(value("PC memory free").trim_end_matches(" GB").parse::<f32>().unwrap() > 0.0);
+        let ram = value("game's memory");
+        assert!(ram.ends_with(" committed") && ram.split(' ').next().unwrap().parse::<f32>().is_ok(), "{ram}");
+        assert!(value("free RAM on the PC").trim_end_matches(" GB").parse::<f32>().unwrap() > 0.0);
         // What is not there says so, and makes nothing up.
-        assert_eq!(value("VRAM / target / budget"), "-");
-        assert_eq!(value("streamed pool"), "-");
-        assert_eq!(value("pipelines"), "-");
-        assert_eq!(value("in / out"), "-");
+        assert_eq!(value("VRAM"), "-");
+        assert_eq!(value("streaming memory"), "-");
+        assert_eq!(value("compiled from cache"), "-");
+        assert_eq!(value("added / freed"), "-");
         assert_eq!(value("frame generation"), "off");
         // (Long frames are not asked about: this test's frames are as
         // even as the system's timer under whatever else runs.)
