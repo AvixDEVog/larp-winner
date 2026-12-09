@@ -23,7 +23,7 @@ INSTALL THE BUILD
   3. Run play.cmd.
   The first start compiles every shader pipeline. That takes long, once. Leave it at the
   compile screen. Later starts load them.
-  F10 in game opens the settings, F9 the performance dashboard (press again for its small view, again to hide; F11 also shows it). play-safe.cmd starts with every larp-winner switch off.
+  F10 in game opens the settings, F9 the performance dashboard (press again for its small view, again to hide). play-safe.cmd starts with every larp-winner switch off.
 
 MODS
   The build has none. Mods are separate, one repository each. Open All Interiors:

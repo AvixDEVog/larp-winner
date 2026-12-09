@@ -19,12 +19,13 @@
 //! queries; no lock of the submission path is taken.
 //!
 //! LARP Winner: F9 is the performance dashboard's ([`super::dash`]), in
-//! this panel's corner: whole, then its small view, then hidden; F11 shows
-//! or hides the whole one ([`toggle_dashboard`]). This panel is GIMZZY's
-//! own and is as it was with `LARP_PERF_CLASSIC=1` ([`classic`]): F9 steps
-//! it, and the dashboard is beside it on F11, in the top right corner. The
-//! sampler is shared by the two: it runs while either shows, and is let go
-//! when both are hidden.
+//! this panel's corner: whole, then its small view, then hidden. No other
+//! key is taken for it (F11 was its key for a day, and is the title's
+//! again). This panel is GIMZZY's own and is as it was with
+//! `LARP_PERF_CLASSIC=1` ([`classic`]): F9 steps it, and the dashboard
+//! shows beside it, in the top right corner, only with `LARP_DASHBOARD=1`,
+//! from the start to the end of the run. The sampler is shared by the two:
+//! it runs while either shows, and is let go when both are hidden.
 
 use std::sync::atomic::{AtomicU8, AtomicU32, AtomicU64, Ordering};
 
@@ -144,9 +145,10 @@ fn set_dashboard(sampler: &mut Option<sampler::Sampler>, to: u8) {
     }
 }
 
-/// F11. LARP Winner: shows the whole dashboard, or hides it if the whole
-/// of it shows.
-pub fn toggle_dashboard() {
+/// The tests' way to show the whole dashboard beside GIMZZY's panel, as
+/// `LARP_DASHBOARD=1` does from the start, and to hide it: no key does.
+#[cfg(test)]
+pub(super) fn toggle_dashboard() {
     toggles();
     let to = if dashboard() == DASH_WHOLE { DASH_HIDDEN } else { DASH_WHOLE };
     // Under the sampler's lock, as [`toggle`].

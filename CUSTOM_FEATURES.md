@@ -47,9 +47,9 @@ The working source repository's first commit is GIMZZY V4.0.4 as shipped. There,
 | **The game's own value of every known setting** is logged at the first apply | in the exe | `crates/larp-hle/src/settings.rs` |
 | **Version line** in the log | in the exe | `apps/larp/src/main.rs` |
 
-- **Performance dashboard on F9** (whole, small view, hidden; F11 shows or hides the whole one;
+- **Performance dashboard on F9** (whole, small view, hidden; no other key: F11 is not taken;
   `LARP_DASHBOARD=1` or `LARP_PERF_OVERLAY=1` shows it from the start; `LARP_PERF_CLASSIC=1`: GIMZZY's
-  own panel on F9 and the dashboard on F11 at the top right, as before 9 December 2026).
+  own panel on F9, and the dashboard at the top right only with `LARP_DASHBOARD=1`).
   Files: `crates/larp-gpu/src/overlay/dash.rs` (new), the shared sampler in `overlay/perf.rs`, the
   fourth overlay place in `overlay.rs`, the key in `crates/larp-hle/src/modules/gameinput.rs`, and
   small hand-offs of counters in `cardbusy.rs`, `host.rs` (`host_if_made`, `memory_counters`,

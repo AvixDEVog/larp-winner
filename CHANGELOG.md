@@ -6,7 +6,7 @@ below says how far the evidence goes: **played** (seen in real sessions on the b
 
 ## Unreleased (branch `dev`)
 
-- **F11 performance dashboard** (top right; `LARP_DASHBOARD=1` shows it from the start). Frames
+- **Performance dashboard** (now on F9, top left: see below; `LARP_DASHBOARD=1` shows it from the start). Frames
   (game rate, rate shown with frame generation, frame-time graph, 1 % and 0.1 % lows, longest frame,
   frame-to-frame change), GPU (the layer's clock, Windows' count per engine and for other programs,
   waits for the card), CPU (this process, the whole PC, the three busiest threads), memory (RAM in
@@ -34,12 +34,12 @@ below says how far the evidence goes: **played** (seen in real sessions on the b
   internal words ("the layer's clock", "pipelines", "streamed pool", "no layer counter moved"); the
   game's memory as "in RAM" and "committed"; VRAM as used of what Windows allows, with the target;
   shaders as "translated from cache" and "compiled from cache"; the long frames under STUTTER, their
-  causes as "waited on a shader compile", "waited for the GPU", "cause unknown"; "F11 hides" in the
+  causes as "waited on a shader compile", "waited for the GPU", "cause unknown"; "F11 hides" (since replaced: F9 is its key) in the
   title; the panel's cost as one figure. Same measurements, same rows, same size. Checked: unit
   (46 tests of the touched modules) and the layout drawn again with sample, empty and extreme inputs.
   Not yet seen in game.
 - **See-through panels** (exe `1A4C033A`). The F10 menu, the compiling screen, the F9 panel and the
-  F11 dashboard let the game show through their background. New F10 setting **Panel opacity**
+  dashboard let the game show through their background. New F10 setting **Panel opacity**
   (Settings page): solid, 85%, 70% (the one unless you pick), 55%, 40%, 25%. Text, bars and lines
   stay solid; the background close around text is darker so it reads over a bright picture, and the
   grey labels are lighter the more shows through. `solid` is the panel exactly as before, copied
@@ -56,14 +56,15 @@ below says how far the evidence goes: **played** (seen in real sessions on the b
 - **LARP Winner's own colour**: values, bars, tabs and title lines are ice blue unless you pick
   another under F10, Menu color. GIMZZY's magenta is still there as `magenta`, and a saved choice
   is kept.
-- **F9 is the dashboard's key** (exe `6348A09F`). F9 steps: the whole dashboard, a small view,
+- **F9 is the dashboard's key** (exe `43E5B77E`). F9 steps: the whole dashboard, a small view,
   hidden. It is in the top left corner, where GIMZZY's panel was (the game's own HUD is at the top
   right). The small view is five rows: frame rate (and the rate on screen with frame generation),
   frame time, 1% low, how busy the GPU is with the game, VRAM used of what is allowed (amber past
-  it). A key press redraws at the next frame, not at the next half second. F11 still shows or
-  hides the whole dashboard. `LARP_PERF_OVERLAY=1` now shows the dashboard from the start.
-  GIMZZY's own F9 panel is not removed: `LARP_PERF_CLASSIC=1` gives it F9 and the corner back,
-  with the dashboard on F11 at the top right as before. It is the only place that lists VRAM by
+  it). A key press redraws at the next frame, not at the next half second. **F11 is no longer a
+  key of the port**: it does nothing here and is passed to the game like any other key, as in
+  GIMZZY. `LARP_PERF_OVERLAY=1` now shows the dashboard from the start.
+  GIMZZY's own F9 panel is not removed: `LARP_PERF_CLASSIC=1` gives it F9 and the corner back
+  (the dashboard then shows only with `LARP_DASHBOARD=1`, at the top right). It is the only place that lists VRAM by
   the layer's pools. Where the dashboard does not fit the window it is drawn smaller, down to
   half size.
 - **Look**: on the dashboard the figures are plain white and colour means something: section

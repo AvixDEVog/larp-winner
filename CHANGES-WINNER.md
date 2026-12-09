@@ -58,11 +58,10 @@ The Graphics setting (F10, `graphics` in settings.ini, `LARP_GRAPHICS`) has two 
 Ray tracing keeps its own setting; textures are left alone. A value you set yourself on the Untested
 page wins. Unit-tested; not yet measured or looked at in game.
 
-## After 1.1.0: F11 performance dashboard
+## After 1.1.0: performance dashboard on F9
 
-F9 steps a dashboard in the top left corner: all of it, a small view, hidden (F11 shows or hides
-all of it). GIMZZY's own F9 panel is kept behind `LARP_PERF_CLASSIC=1`, which also puts the
-dashboard back on F11 at the top right. `LARP_DASHBOARD=1` shows it from the start. It costs nothing while hidden but one note of
+F9 steps a dashboard in the top left corner: all of it, a small view, hidden. F11 is not a key of
+the port. GIMZZY's own F9 panel is kept behind `LARP_PERF_CLASSIC=1`. `LARP_DASHBOARD=1` shows it from the start. It costs nothing while hidden but one note of
 memory every 10 seconds, which is what lets the leak check cover the run from its start.
 
 What it shows, all measured: the game's frame rate and the rate shown with frame generation, a graph

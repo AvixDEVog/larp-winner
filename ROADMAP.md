@@ -30,9 +30,9 @@ Lives in `crates/larp-gpu/src/pipeline/` (`make.rs`, `make/first.rs`, `make/popi
 Outside the layer's control: the NVIDIA driver keeps its own cache per exe path (6 to 9 GB here) in
 the user's local application data. The layer does not delete it.
 
-## 2. Performance dashboard (F9, also F11)
+## 2. Performance dashboard (F9)
 
-**Built (exe `6348A09F`: on F9 with a small view, labels for new players, see-through panels), not yet seen in game.** `crates/larp-gpu/src/overlay/dash.rs`, on the F9
+**Built (exe `43E5B77E`: on F9 with a small view, F11 no longer a key, labels for new players, see-through panels), not yet seen in game.** `crates/larp-gpu/src/overlay/dash.rs`, on the F9
 panel's sampler and the overlay's drawing code, in a fourth overlay place (top right). The table
 says what each row is made from. Still to do here: the controls and presets (last rows), and a look
 at it in a real session: that every row moves as it should, what it costs with the game running

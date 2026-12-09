@@ -1,13 +1,13 @@
 //! LARP Winner: the performance dashboard, in the output's top left corner
 //! ([`super::show_in_corner`]). F9 steps it (`larp_hle`'s gameinput,
 //! [`super::perf::toggle`]): all of it, then its small view ([`small`]: the
-//! rate, the 1% low, the card's busy share and its memory), then hidden;
-//! F11 shows or hides all of it ([`super::perf::toggle_dashboard`]). Shown
-//! from the start with `LARP_DASHBOARD=1` or `LARP_PERF_OVERLAY=1`. It
-//! shares GIMZZY's performance panel's sampler of frame times
+//! rate, the 1% low, the card's busy share and its memory), then hidden.
+//! Shown from the start with `LARP_DASHBOARD=1` or `LARP_PERF_OVERLAY=1`.
+//! It shares GIMZZY's performance panel's sampler of frame times
 //! ([`super::perf`]); with `LARP_PERF_CLASSIC=1` that panel has F9 and the
-//! corner as before, and the dashboard is on F11 in the top right corner
-//! ([`super::show_at_right`]).
+//! corner as before, and the dashboard has no key: it shows in the top
+//! right corner ([`super::show_at_right`]) only where `LARP_DASHBOARD=1`
+//! has it from the start.
 //!
 //! **Every figure is a measurement, or the row says it has none.** Where
 //! each comes from:
@@ -781,16 +781,14 @@ fn small(f: &Figures) -> Panel {
 /// The dashboard of `f`.
 fn panel(f: &Figures) -> Panel {
     let none = || "-".to_string();
-    // What the key that brought it does next.
-    let key = if super::perf::classic() { "F11 hides" } else { "F9: small view" };
-    let mut rows = vec![Row {
-        band: Band::Plain,
-        spans: vec![
-            span(0, "LARP WINNER", Tone::Heading),
-            span(12, "performance", Tone::Dim),
-            span(COLUMNS - key.len() as u16, key, Tone::Dim),
-        ],
-    }];
+    // What the key that brought it does next; beside GIMZZY's panel no key
+    // brought it.
+    let mut title = vec![span(0, "LARP WINNER", Tone::Heading), span(12, "performance", Tone::Dim)];
+    if !super::perf::classic() {
+        let key = "F9: small view";
+        title.push(span(COLUMNS - key.len() as u16, key, Tone::Dim));
+    }
+    let mut rows = vec![Row { band: Band::Plain, spans: title }];
 
     // Frames: the rate large, the presented rate in brackets after it, and
     // the frame time at the right; the last frames as bars; the lows.
@@ -1470,29 +1468,28 @@ mod tests {
         assert!(shows(Place::Corner) && !shows(Place::Right));
         assert_eq!((in_corner().columns, in_corner().rows.len()), (SMALL_COLUMNS, 5));
         check_fits(&in_corner());
-        // F11 from the small view: all of it; F11 again: hidden.
-        perf::toggle_dashboard();
-        frames_for(60);
-        assert_eq!(in_corner().columns, COLUMNS);
-        perf::toggle_dashboard();
+        // The third press hides it, with everything let go, and no frame
+        // after shows it again.
+        perf::toggle();
         assert!(!shows(Place::Corner) && state().is_none() && !perf::sampling());
         frames_for(60);
         assert!(!shows(Place::Corner) && !perf::sampling(), "a frame after it was hidden showed it again");
-        // F9's three steps end hidden, with everything let go.
-        perf::toggle();
+        // And round again: the fourth press is the first.
         perf::toggle();
         frames_for(60);
-        assert!(shows(Place::Corner));
+        assert_eq!(in_corner().columns, COLUMNS);
+        perf::toggle();
         perf::toggle();
         assert!(!shows(Place::Corner) && state().is_none() && !perf::sampling());
-        // With GIMZZY's panel on F9 (LARP_PERF_CLASSIC=1), as before: the
-        // dashboard on F11 at the right, the panel beside it.
+        // With GIMZZY's panel on F9 (LARP_PERF_CLASSIC=1): the dashboard
+        // at the right where the environment shows it (no key does), the
+        // panel beside it, and no key named in its title.
         perf::set_classic(true);
         perf::toggle_dashboard();
         frames_for(1300);
         assert!(shows(Place::Right) && !shows(Place::Corner) && perf::sampling());
         let (_, panel) = SLOTS[Place::Right as usize].panel.lock().unwrap().clone().expect("a dashboard");
-        assert!(panel.rows[0].spans.iter().any(|s| s.text == "F11 hides"));
+        assert!(panel.rows[0].spans.iter().all(|s| !s.text.contains("F9") && !s.text.contains("F11")));
         check_fits(&panel);
         let value = |label: &str| {
             let row = panel.rows.iter().find(|r| r.spans.first().is_some_and(|s| s.text == label));
