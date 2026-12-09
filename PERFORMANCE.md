@@ -94,6 +94,9 @@ Rules for reporting:
 
 ## Needs manual play testing right now
 
+- Exe `55DA99BC` (1.5.0) is `893B8013` with the build's name changed; the list below applies to it.
+- The start menu's new default (the screen's own resolution): is the picture sharper, and what
+  does it cost in frame rate on the same route?
 - Exe `893B8013`, controls: in a car W gas, S brake, A/D steer, Space handbrake; on foot W/S walk
   as before and Space is its usual button; getting in and out switches at once; quick taps
   (weapon switch, a single click) register every time.

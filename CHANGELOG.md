@@ -6,6 +6,12 @@ below says how far the evidence goes: **played** (seen in real sessions on the b
 
 ## Unreleased (branch `dev`)
 
+Nothing yet.
+
+## 1.5.0 (9 December 2026)
+
+Exe `55DA99BC`. Everything below was "unreleased" until this version.
+
 - **The start menu offers the screen's own resolution** (`bin\menu.ps1`). Enter at "Which
   resolution?" now picks the screen's size when it is in the list (read from the video card), in
   place of always 2560x1440. Why: on a 3840x2160 screen the old default drew 2560x1440 (1280x720

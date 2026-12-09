@@ -1,7 +1,7 @@
 # larp-winner
 
 My own fork of larp, tuned against stutter, pop-in and black or blocky shadows. Current version:
-**1.1.0**. It is a modified version of the GIMZZY build (V4.0.4), which is the base it started
+**1.5.0**. It is a modified version of the GIMZZY build (V4.0.4), which is the base it started
 from: same launcher, same keys (F9 performance, F10 settings), same saves and settings folder.
 
 **No game files are in this package.** You need your own copy of the game's Xbox Series files.
@@ -21,6 +21,25 @@ screen. Later starts load them.
 Needs Windows 10/11 x64 and an NVIDIA card with a current driver, as the GIMZZY build does.
 `README.txt` is GIMZZY's own guide (options, keys, troubleshooting) and still applies.
 
+## New in 1.5.0
+
+- **Performance dashboard on F9**: frame rate, 1 % low, card load and video memory in the corner;
+  press again for a rendering view, a small view, and to hide. Every figure is measured.
+- **Keyboard driving**: at the wheel W is gas, S brake, A and D steer, Space the handbrake.
+  Quick key taps and clicks are no longer lost between two reads of the game.
+- **Fixes brought in from LarpCity v1.3.0** (another GPL-3 fork of the same base, credited in
+  `CREDITS.txt`): frame generation gets the game's real camera, two crash guards, the shader that
+  drew nothing is waited for, safer cache files, faster file reading.
+- **Rendering fixes**: empty 12-byte buffers (missing shadows), frame generation shown a different
+  picture than the screen, the upscaler keeping its history across a pause, frame generation 5x
+  and 6x giving 4x.
+- **The start menu offers your screen's own resolution** on Enter, so the picture is not stretched
+  by Windows.
+- See-through panels, the speckle filter keeps colours, the cache folder's size is measured with
+  an optional limit, `LARP_ANISOTROPY`.
+
+The first start after updating compiles the shaders again, once. `CHANGELOG.md` has every change.
+
 ## New in 1.1.0
 
 - **Graphics levels for slower cards**: the Graphics setting (F10) has `performance` and `low` beside
@@ -36,7 +55,17 @@ Needs Windows 10/11 x64 and an NVIDIA card with a current driver, as the GIMZZY 
 
 ## How good is it
 
-Measured on the one build PC (RTX 5080, 4K output, DLSS performance, ray tracing on):
+Against the base build (GIMZZY V4.0.4), measured on the one build PC (RTX 5080, DLSS performance):
+
+- 1.5.0 in a play session of 9 December (11 minutes, 2560x1440 output, reduced ray tracing, frame
+  generation 2x): about 42 game frames a second (35 to 61), the card 97 % busy, two freezes (0.2 s
+  and 0.9 s), both as the world loaded in, none after. That is the same frame rate as before:
+  1.5.0 adds fixes and tools, not speed.
+- What 1.5.0 adds has unit tests and that one session behind it. Not yet looked at one by one in
+  play: keyboard driving, the LarpCity fixes, the four rendering fixes. `PERFORMANCE.md` lists
+  what still needs a play test.
+
+From 1.1.0, still true (4K output, ray tracing on):
 
 - Stutter: in the check run no frame waited for a shader pipeline and the worst frame was 44 ms;
   runs before the changes had worst frames of 55 to 80 ms and freezes of up to seconds.

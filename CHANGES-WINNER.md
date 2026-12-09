@@ -1,4 +1,6 @@
-# larp-winner 1.1.0 (8 December 2026), against GIMZZY V4.0.4
+# larp-winner 1.5.0 (9 December 2026), against GIMZZY V4.0.4
+
+The sections headed "After 1.1.0" are what 1.5.0 adds; `CHANGELOG.md` lists them in order.
 
 Entries marked "after 1.0.0" are what 1.1.0 adds, with the section "Graphics levels for slower
 cards" at the end.
