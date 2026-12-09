@@ -115,8 +115,11 @@ mod hdr_tests {
     }
 }
 
-/// The most frames generated to one of the title's (a 4x rate).
-const MOST_GENERATED: u32 = 3;
+/// The most frames generated to one of the title's (a 6x rate, the
+/// setting's highest choice; what is generated stays within what the
+/// generator offers, [`offered`]). It was 3, which made the setting's 5x
+/// and 6x a silent 4x.
+const MOST_GENERATED: u32 = 5;
 
 /// The state our input copies are in between the lists that use them.
 const INPUT_REST: D3D12_RESOURCE_STATES = D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
@@ -1595,6 +1598,22 @@ fn streamline_off() {
     tracing::info!("DLSS frame generation: off; the title's frames are presented as they are");
 }
 
+/// Whether the HUD-less picture is drawn (as the host draws the title's
+/// picture to the back buffer, `crate::host` `whole`) and not copied: where
+/// the picture has not the window's size, or the host filters it on the way
+/// (`crate::planes::exposure_active`).
+fn hudless_drawn(size: [u32; 2], window: [u32; 2], filtered: bool) -> bool {
+    size != window || filtered
+}
+
+/// Frames whose history was reset at their generation, since the start.
+static RESETS_SINCE_START: AtomicU64 = AtomicU64::new(0);
+
+/// [`RESETS_SINCE_START`], for the dashboard.
+pub(crate) fn resets() -> u64 {
+    RESETS_SINCE_START.load(Relaxed)
+}
+
 /// The HUD-less picture for Streamline where the title's picture is
 /// stretched to the window: a render target of the window's size and
 /// format, in [`PICTURE_REST`] between uses, made again when either changes.
@@ -1770,12 +1789,17 @@ fn streamline_frame(
     // before its interface planes and our panel go over it (a copy where it
     // has the window's size, drawn stretched where not). With it DLSS-G
     // leaves the interface and the panel out of what it moves.
-    let hudless: Option<ID3D12Resource> = if size == window {
-        p.pictures_for(size, format, 0, &[]).map(|pictures| pictures.kept.clone())
-    } else {
+    //
+    // Drawn too where the host draws the picture filtered to the back
+    // buffer (the speckle filter, an exposure offset): a plain copy then
+    // differed from what is shown, and DLSS-G takes what differs between
+    // the two for interface.
+    let stretch = hudless_drawn(size, window, crate::planes::exposure_active());
+    let hudless: Option<ID3D12Resource> = if stretch {
         sl_stretched(p, window, format)
+    } else {
+        p.pictures_for(size, format, 0, &[]).map(|pictures| pictures.kept.clone())
     };
-    let stretch = size != window;
     let mut tagged = false;
     let ran = p.run(host, |list| {
         // SAFETY: an open list of ours; the title's picture read where its
@@ -1828,6 +1852,7 @@ fn streamline_frame(
     crate::streamline::dlssg(true, count);
     *earlier = Some(view);
     RESETS.fetch_add(u64::from(reset), Relaxed);
+    RESETS_SINCE_START.fetch_add(u64::from(reset), Relaxed);
     GENERATED[Generator::Dlss.index()].fetch_add(u64::from(count), Relaxed);
     // How DLSS-G stands (as of the last present), each frame: a change of
     // status is said at once, the rest every ten seconds or so. As Darner
@@ -2127,4 +2152,19 @@ pub(crate) fn report(frames: f64) {
         FEATURES.load(Relaxed),
         COPIES_MADE.load(Relaxed),
     );
+}
+
+#[cfg(test)]
+mod hudless_tests {
+    use super::hudless_drawn;
+
+    /// The HUD-less picture is a plain copy only where the host's own
+    /// picture is one: at the window's size with nothing filtering it.
+    #[test]
+    fn the_hudless_picture_is_made_as_the_shown_one() {
+        assert!(!hudless_drawn([2560, 1440], [2560, 1440], false));
+        assert!(hudless_drawn([2560, 1440], [2560, 1440], true));
+        assert!(hudless_drawn([1280, 720], [2560, 1440], false));
+        assert!(hudless_drawn([1280, 720], [2560, 1440], true));
+    }
 }

@@ -675,6 +675,7 @@ impl State {
         add(COMMITS, 1);
         COMMITTED.fetch_add(len as u64, Relaxed);
         MOVED[0].fetch_add(len as u64, Relaxed);
+        ASKS[0].fetch_add(1, Relaxed);
         true
     }
 
@@ -703,6 +704,7 @@ impl State {
         add(DECOMMITS, 1);
         COMMITTED.fetch_sub(len as u64, Relaxed);
         MOVED[1].fetch_add(len as u64, Relaxed);
+        ASKS[1].fetch_add(1, Relaxed);
     }
 
     /// A block that holds `bytes`, handed out as `kind`: it counts `bytes`
@@ -1126,6 +1128,17 @@ static COMMITTED: AtomicU64 = AtomicU64::new(0);
 /// (the dashboard's streaming rates, `crate::overlay::dash`).
 static MOVED: [AtomicU64; 2] = [const { AtomicU64::new(0) }; 2];
 
+/// LARP Winner: since the start, hand-outs that committed pages of the
+/// arena, give-backs that decommitted them, and hand-outs refused (for the
+/// budget, the maps or the room): the rendering view's streaming requests
+/// (`crate::overlay::render`).
+static ASKS: [AtomicU64; 3] = [const { AtomicU64::new(0) }; 3];
+
+/// [`ASKS`] now: served, given back, refused.
+pub(crate) fn asks() -> [u64; 3] {
+    [ASKS[0].load(Relaxed), ASKS[1].load(Relaxed), ASKS[2].load(Relaxed)]
+}
+
 /// [`MOVED`] now: bytes in, bytes out.
 pub(crate) fn moved() -> [u64; 2] {
     [MOVED[0].load(Relaxed), MOVED[1].load(Relaxed)]
@@ -1149,6 +1162,9 @@ pub(crate) fn ram_figures() -> Option<[u64; 5]> {
 
 fn add(i: usize, n: u64) {
     FRAME[i].fetch_add(n, Relaxed);
+    if matches!(i, REFUSED_BUDGET | REFUSED_MAPS | REFUSED_ROOM) {
+        ASKS[2].fetch_add(n, Relaxed);
+    }
 }
 
 /// The allocator's frame line, in every build, beside the line of changes

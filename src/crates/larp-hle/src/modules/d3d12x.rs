@@ -37,6 +37,12 @@ fn host_gpu_failed(what: &str) -> ! {
 /// Keeps the host's translations of the title's shaders in `dir` (a
 /// folder of the cache) across runs, and its compiled pipelines beside it
 /// (`pipelines`).
+/// LARP Winner: gives the dashboard's rendering view the log's count of
+/// warnings and errors (`larp_core::logging::counts`).
+pub fn log_counts_from(counts: fn() -> [u64; 2]) {
+    larp_gpu::overlay::log_counts_from(counts);
+}
+
 pub fn use_shader_cache(dir: std::path::PathBuf) {
     larp_gpu::pipeline::use_pipeline_cache(dir.with_file_name("pipelines"));
     larp_gpu::shader_cache::use_shader_cache(dir);

@@ -53,14 +53,37 @@ const CAP: LevelFilter = LevelFilter::TRACE;
 /// debug lines of the layer's own crates (every target starting `larp`).
 const DEFAULT: &str = "info,larp=debug";
 
+/// LARP Winner: events of the warn and the error level since the start,
+/// whatever the filter then shows of them: the rendering view's count of
+/// what went wrong (`larp_gpu::overlay`).
+static SAID: [std::sync::atomic::AtomicU64; 2] = [const { std::sync::atomic::AtomicU64::new(0) }; 2];
+
+/// [`SAID`] now: warnings, errors.
+pub fn counts() -> [u64; 2] {
+    [0, 1].map(|i| SAID[i].load(std::sync::atomic::Ordering::Relaxed))
+}
+
+/// Counts into [`SAID`]. It is asked only about warnings and errors (its
+/// filter in [`init`]), so an info or debug line costs nothing here.
+struct Counted;
+
+impl<S: tracing::Subscriber> tracing_subscriber::Layer<S> for Counted {
+    fn on_event(&self, event: &tracing::Event<'_>, _: tracing_subscriber::layer::Context<'_, S>) {
+        let which = usize::from(*event.metadata().level() == tracing::Level::ERROR);
+        SAID[which].fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    }
+}
+
 pub fn init() {
     let filter = std::env::var("LARP_LOG")
         .or_else(|_| std::env::var("RUST_LOG"))
         .ok()
         .and_then(|v| EnvFilter::try_new(v).ok())
         .unwrap_or_else(|| EnvFilter::new(DEFAULT));
+    use tracing_subscriber::Layer as _;
     let _ = tracing_subscriber::registry()
         .with(CAP)
+        .with(Counted.with_filter(LevelFilter::WARN))
         .with(filter)
         .with(
             tracing_subscriber::fmt::layer()

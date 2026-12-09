@@ -6755,10 +6755,15 @@ impl State {
         arguments: u64,
         count: Option<u64>,
     ) -> bool {
+        // Why one is dropped, counted in every build ([`indirect_why`]).
+        let counted = |n: usize| {
+            INDIRECT_WHY[n].fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        };
         // Skip before the argument clamp can mutate the indirect buffer.
         if crate::pipeline::is_skipped(self.pipeline as This) {
             #[cfg(feature = "diagnostics")]
             crate::pipeline::note_drop(self.pipeline as This);
+            counted(0);
             return false;
         }
         if crate::pipeline::is_builder(self.pipeline as This) {
@@ -6779,6 +6784,7 @@ impl State {
         let Some(p) = crate::pipeline::host_pipeline(self.pipeline as This) else {
             #[cfg(feature = "diagnostics")]
             crate::pipeline::note_drop(self.pipeline as This);
+            counted(1);
             return false;
         };
         // Indirect rectangles (the title's tiled lighting, 256
@@ -6809,11 +6815,13 @@ impl State {
                 "pipeline mismatch (compute {}, mesh {}, topology {})",
                 p.compute, p.mesh, self.topology
             ));
+            counted(2);
             return false;
         }
         let len = u64::from(stride) * u64::from(max.max(1));
         let Some(args) = self.memo.find(arguments, len, Asker::Indirect) else {
             why("arguments outside title buffers");
+            counted(3);
             return false;
         };
         let counter = match count {
@@ -6821,6 +6829,7 @@ impl State {
                 Some(s) => Some((s, at)),
                 None => {
                     why("count outside title buffers");
+                    counted(4);
                     return false;
                 }
             },
@@ -6831,6 +6840,7 @@ impl State {
             .flatten()
         else {
             why("no host signature");
+            counted(5);
             return false;
         };
         let offset = args.offset(arguments);
@@ -6874,6 +6884,7 @@ impl State {
             };
             let Some((bounded, at)) = bounded else {
                 why("not bounded (no clamp, or arguments not 4-byte aligned)");
+                counted(6);
                 return false;
             };
             #[cfg(feature = "diagnostics")]
@@ -6904,6 +6915,7 @@ impl State {
         };
         if !ran {
             why("prepare failed");
+            counted(7);
             return false;
         }
         if kind == DISPATCH {
@@ -7733,4 +7745,27 @@ mod watch_bucket_tests {
         assert_eq!(got.len(), 64);
         assert_eq!(picks.seen_watches.capacity(), cap_after_first);
     }
+}
+
+/// Indirect executions dropped since the start, by why: the pipeline is on
+/// the skip list, it has no host pipeline (not made yet, or refused), the
+/// pipeline is of another kind, the arguments or the count lie outside the
+/// title's buffers, no host signature, the arguments cannot be bounded, the
+/// draw's state could not be prepared.
+static INDIRECT_WHY: [std::sync::atomic::AtomicU64; 8] = [const { std::sync::atomic::AtomicU64::new(0) }; 8];
+
+/// The names of [`indirect_why`]'s counts, for the log.
+pub(crate) const INDIRECT_WHYS: [&str; 8] = [
+    "skip list",
+    "no host pipeline",
+    "pipeline of another kind",
+    "arguments outside title buffers",
+    "count outside title buffers",
+    "no host signature",
+    "not bounded",
+    "prepare failed",
+];
+
+pub(crate) fn indirect_why() -> [u64; 8] {
+    std::array::from_fn(|i| INDIRECT_WHY[i].load(std::sync::atomic::Ordering::Relaxed))
 }

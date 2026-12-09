@@ -841,6 +841,7 @@ impl HostPipeline {
         let (root, mut root_blob) = match root_signature(&host.device, &params, &samplers, compute.is_some()) {
             Ok(root) => root,
             Err(e) => {
+                REFUSED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                 tracing::warn!(error = %e, ?shaders, "host root signature: refused");
                 return None;
             }
@@ -882,6 +883,7 @@ impl HostPipeline {
             let pso = match made {
                 Ok(pso) => pso,
                 Err(e) => {
+                    REFUSED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                     tracing::warn!(error = %e, ?shaders, "host pipeline: refused");
                     host.log_messages();
                     return None;
@@ -945,6 +947,7 @@ impl HostPipeline {
                 // Its blob is on disk: not made now (`super::blobs::unless_on_disk`).
                 Err(_) if super::blobs::passed_over() => return None,
                 Err(e) => {
+                    REFUSED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                     tracing::warn!(error = %e, ?shaders, "host mesh pipeline: refused");
                     host.log_messages();
                     return None;
@@ -1073,6 +1076,7 @@ impl HostPipeline {
             // Its blob is on disk: not made now (`super::blobs::unless_on_disk`).
             Fallback::PassedOver => return None,
             Fallback::Refused(e) => {
+                REFUSED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                 tracing::warn!(error = %e, ?shaders, "host pipeline: refused");
                 host.log_messages();
                 return None;
@@ -1448,4 +1452,15 @@ mod input_layout_tests {
         assert_eq!(inputs[slot_two].offset, 20);
         assert_eq!(inputs[slot_two + 1].offset, 24);
     }
+}
+
+/// LARP Winner: pipelines and root signatures the host refused since the
+/// start (each says so in the log once): what they would have drawn is left
+/// out for the whole run. The rendering view shows the count
+/// (`crate::overlay::render`).
+static REFUSED: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
+/// [`REFUSED`] now.
+pub(crate) fn refused() -> u32 {
+    REFUSED.load(std::sync::atomic::Ordering::Relaxed)
 }

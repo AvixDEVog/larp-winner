@@ -6,6 +6,35 @@ below says how far the evidence goes: **played** (seen in real sessions on the b
 
 ## Unreleased (branch `dev`)
 
+- **Rendering view on F9** (exe `7D60FEA6`). F9 now steps performance, rendering, small view,
+  hidden. The rendering view shows a frame's work (GPU and CPU time, waiting for the GPU, draw
+  calls, resource barriers, MB sent to and read back from the card), what was not drawn (draws
+  without a shader, indirect draws dropped, shaders the driver refused, buffer views left empty,
+  draws left out while compiling), shader cache misses, video memory and streaming requests, ray
+  tracing structures built, history resets of the upscaler and of frame generation, warnings and
+  errors logged, and frame spikes. Every figure is a counter of the port's; what is not measured
+  shows "-". It switches nothing: the F10 menu already has the live switches. Checked: unit.
+  **Not yet seen in game.**
+- **Fix: buffers of 12-byte elements near the start of the game's main heap were left empty.** The
+  last play log named one (44,080 bytes in). The source names the reader of such buffers as the
+  shadow tile classifier's entity boxes, so this is a possible cause of entity shadows missing on
+  some frames. The heap's copy now has two spare 64 KiB lines in front, which lets every such view
+  be placed. Checked: unit (every offset of the first and last lines). **Needs play: watch shadows.**
+- **Fix: frame generation was given a picture that differed from the one shown** whenever the
+  speckle filter (on by default) or an exposure offset was on, at native window size. DLSS-G treats
+  such differences as interface. It now gets the same filtered picture. Checked: unit. **Needs play.**
+- **Fix: the upscaler kept its history across a pause or loading screen** unless the game asked for
+  a reset itself. After more than a second without an upscaled frame the history is reset. Checked:
+  unit. **Needs play: no smear on the first frames after a pause.**
+- **Fix: frame generation 5x and 6x in F10 silently gave 4x.** They now ask for what they say,
+  within what the generator offers. Checked: compile only. **Needs play; 2x to 4x are unchanged.**
+- **The log now says why** indirect draws are dropped and why buffer views are left empty, by
+  reason, in every build (before, only a diagnostics build could tell).
+- **Regression workflow**: `tools/regress.py` and `REGRESSION.md` (scenes, what to look for, how to
+  record a session and compare two). Tried on two earlier sessions' logs.
+- **Root cause found, not fixed:** compute shader `eae3498e6553afa8`
+  (`CS_CalcRasterClassificationListCounts`) is translated for 64-lane waves and this card has 32;
+  reproduced outside the game with Direct3D's own message. See `ROADMAP.md`, open issues.
 - **Performance dashboard** (now on F9, top left: see below; `LARP_DASHBOARD=1` shows it from the start). Frames
   (game rate, rate shown with frame generation, frame-time graph, 1 % and 0.1 % lows, longest frame,
   frame-to-frame change), GPU (the layer's clock, Windows' count per engine and for other programs,

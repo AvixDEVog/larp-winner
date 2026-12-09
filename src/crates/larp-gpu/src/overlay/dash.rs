@@ -61,6 +61,17 @@ use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
 use std::time::{Duration, Instant};
 
 use super::perf::{lows, rate, rate_and_time};
+
+mod render;
+pub(crate) use render::{Second as RenderSecond, log_counts_from, second as render_second};
+
+/// What of the dashboard shows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum View {
+    Whole,
+    Rendering,
+    Small,
+}
 use super::{Band, Panel, Row, Span, Tone};
 
 /// The dashboard's width in characters, and the frames its graph has bars
@@ -411,6 +422,7 @@ fn new_state() -> State {
 /// The dashboard was hidden: what it kept is let go.
 pub(super) fn hidden() {
     *state() = None;
+    render::hidden();
 }
 
 fn median(values: impl Iterator<Item = f32>) -> Option<f32> {
@@ -458,7 +470,7 @@ pub(super) fn frame(now: Instant, ms: Option<f32>) {
 /// Makes the dashboard anew from the counters as they stand, if it is time
 /// to (or `soon`: a key changed what shows): all of it, or its `small`
 /// view.
-pub(super) fn refresh(now: Instant, times: &VecDeque<f32>, minute: &VecDeque<f32>, shown: Option<f64>, small_view: bool, soon: bool) {
+pub(super) fn refresh(now: Instant, times: &VecDeque<f32>, minute: &VecDeque<f32>, shown: Option<f64>, view: View, soon: bool) {
     let mut held = state();
     let s = held.get_or_insert_with(new_state);
     // The sampler refreshes twice as often; a little under the interval,
@@ -541,7 +553,14 @@ pub(super) fn refresh(now: Instant, times: &VecDeque<f32>, minute: &VecDeque<f32
         long: s.long.iter().map(|l| (now.duration_since(l.at).as_secs_f32(), l.ms, l.cause)).collect(),
         cost_us: [BUILD_US.load(Relaxed), DRAW_US.load(Relaxed)],
     };
-    let made = if small_view { small(&figures) } else { panel(&figures) };
+    let made = match view {
+        View::Small => small(&figures),
+        View::Whole => panel(&figures),
+        View::Rendering => render::panel(&figures, &render::gather(now, video.map(|g| g[1][1]))),
+    };
+    if view != View::Rendering {
+        render::hidden();
+    }
     // Where GIMZZY's panel has F9 and its corner, the dashboard is at the right.
     if super::perf::classic() { super::show_at_right(made) } else { super::show_in_corner(made) }
     BUILD_US.store(began.elapsed().as_micros().min(u128::from(u32::MAX)) as u32, Relaxed);
@@ -785,7 +804,7 @@ fn panel(f: &Figures) -> Panel {
     // brought it.
     let mut title = vec![span(0, "LARP WINNER", Tone::Heading), span(12, "performance", Tone::Dim)];
     if !super::perf::classic() {
-        let key = "F9: small view";
+        let key = "F9: rendering";
         title.push(span(COLUMNS - key.len() as u16, key, Tone::Dim));
     }
     let mut rows = vec![Row { band: Band::Plain, spans: title }];
@@ -1058,7 +1077,7 @@ mod tests {
 
     /// Figures made up for the tests of the layout, of the size a session
     /// has (they are no measurement of anything).
-    fn made_up() -> Figures {
+    pub(super) fn made_up() -> Figures {
         let times: Vec<f32> =
             (0..GRAPH).map(|i| if i % 61 == 40 { 41.0 } else { 16.0 + (i % 7) as f32 * 0.4 }).collect();
         Figures {
@@ -1454,30 +1473,38 @@ mod tests {
         };
         let in_corner = || SLOTS[Place::Corner as usize].panel.lock().unwrap().clone().expect("a panel in the corner").1;
         // F9 is the dashboard's: all of it in the left corner, then its
-        // small view, then nothing; each at the next frame, not the next
-        // refresh.
+        // rendering view, then its small view, then nothing; each at the
+        // next frame, not the next refresh.
         perf::set_classic(false);
         assert!(!shows(Place::Right) && !shows(Place::Corner) && !perf::sampling());
         perf::toggle();
         frames_for(60);
         assert!(shows(Place::Corner) && !shows(Place::Right) && perf::sampling());
         assert_eq!(in_corner().columns, COLUMNS);
+        assert!(in_corner().rows[0].spans.iter().any(|s| s.text == "F9: rendering"));
+        perf::toggle();
+        frames_for(60);
+        assert!(shows(Place::Corner) && !shows(Place::Right));
+        assert_eq!(in_corner().columns, COLUMNS);
+        assert!(in_corner().rows[0].spans.iter().any(|s| s.text == "rendering"));
         assert!(in_corner().rows[0].spans.iter().any(|s| s.text == "F9: small view"));
+        check_fits(&in_corner());
         perf::toggle();
         frames_for(60);
         assert!(shows(Place::Corner) && !shows(Place::Right));
         assert_eq!((in_corner().columns, in_corner().rows.len()), (SMALL_COLUMNS, 5));
         check_fits(&in_corner());
-        // The third press hides it, with everything let go, and no frame
+        // The fourth press hides it, with everything let go, and no frame
         // after shows it again.
         perf::toggle();
         assert!(!shows(Place::Corner) && state().is_none() && !perf::sampling());
         frames_for(60);
         assert!(!shows(Place::Corner) && !perf::sampling(), "a frame after it was hidden showed it again");
-        // And round again: the fourth press is the first.
+        // And round again: the fifth press is the first.
         perf::toggle();
         frames_for(60);
         assert_eq!(in_corner().columns, COLUMNS);
+        perf::toggle();
         perf::toggle();
         perf::toggle();
         assert!(!shows(Place::Corner) && state().is_none() && !perf::sampling());
@@ -1572,7 +1599,14 @@ mod tests {
         };
         // `LARP_TEST_DASH_SMALL=1`: the small view.
         let small_view = std::env::var_os("LARP_TEST_DASH_SMALL").is_some();
-        let make = |f: &Figures| if small_view { small(f) } else { super::panel(f) };
+        // `LARP_TEST_DASH_RENDER=1`: the rendering view, with nothing
+        // from the host's meter (`=2`: with made-up counts).
+        let rendering = std::env::var("LARP_TEST_DASH_RENDER").ok();
+        let make = |f: &Figures| match (&rendering, small_view) {
+            (Some(with), _) => render::panel(f, &if with == "2" { render::tests::measured() } else { render::Rendering::default() }),
+            (None, true) => small(f),
+            (None, false) => super::panel(f),
+        };
         let began = Instant::now();
         let mut panel = make(&figures);
         let built = began.elapsed();

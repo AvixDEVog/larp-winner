@@ -97,3 +97,26 @@ The speckle filter (on by default) replaced a lone bright pixel with each colour
 among its 8 neighbours, taken apart. Where the neighbours differ in hue, at an edge or on glinting water,
 that is a colour none of them has. It now takes the neighbour that is brightest. Which pixels count as
 specks is unchanged. A compile test covers the shader; not yet seen in game.
+
+## After 1.1.0: rendering view and three rendering fixes (exe 7D60FEA6)
+
+F9 steps performance, rendering, small view, hidden. The rendering view is read only; its figures
+are the port's counters (see `crates/larp-gpu/src/overlay/dash/render.rs`, first comment).
+
+Found by reading the play log of 8 December and the code behind each warning, then fixed:
+
+- A typed buffer view of 12-byte elements must begin a whole number of elements into its host
+  buffer. The game's main heap copy could serve such a view from a second buffer placed one or two
+  64 KiB lines later in the same host heap, but not for a view in the heap's first lines, which was
+  left empty (the log's "not on an element of its host copy, left null offset=44080 element=12").
+  The host heap now has two lines in front of the copy, and the second buffer begins in them.
+- With frame generation by DLSS at the window's size, the picture given as "without interface" was
+  a plain copy while the picture shown went through the speckle filter or an exposure offset.
+- The upscaler's history survived any number of frames the game did not upscale.
+- The F10 choices 5x and 6x for frame generation were capped to 4x in code.
+
+Found and not fixed: compute shader `eae3498e6553afa8` needs 64-lane waves (see `ROADMAP.md`).
+
+How it was checked: unit tests (larp-gpu overlay, pipeline, pager and shadow sets 69 passed;
+larp-game 60; larp-hle 106), and the refused shader reproduced with the offline translator. Nothing
+of it has been seen in game, and no frame rate was measured for it.

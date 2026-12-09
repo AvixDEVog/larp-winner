@@ -2622,9 +2622,35 @@ pub(crate) mod buffer_null {
 /// Diagnostics: why the buffer view being made reads nothing
 /// (`crate::nullviews`, one of [`buffer_null`]), counted for the path
 /// making it.
-fn null_buffer(_why: u8) {
+fn null_buffer(why: u8) {
+    if let Some(n) = NULL_BY_WHY.get(usize::from(why.wrapping_sub(buffer_null::NO_COPY))) {
+        n.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    }
     #[cfg(feature = "diagnostics")]
-    crate::nullviews::made_null(_why);
+    crate::nullviews::made_null(why);
+}
+
+/// Buffer views left reading nothing since the start, by why (one of
+/// [`buffer_null`], from `NO_COPY` on), in every build.
+static NULL_BY_WHY: [std::sync::atomic::AtomicU64; 11] = [const { std::sync::atomic::AtomicU64::new(0) }; 11];
+
+/// The names of [`null_views`]'s counts, for the log.
+pub(crate) const NULL_WHYS: [&str; 11] = [
+    "no host copy",
+    "off its element",
+    "off its element, no line serves",
+    "typeless",
+    "no elements asked",
+    "past the copy's end",
+    "raw view refused",
+    "refused",
+    "not writable",
+    "(19)",
+    "root view off 16 bytes",
+];
+
+pub(crate) fn null_views() -> [u64; 11] {
+    std::array::from_fn(|i| NULL_BY_WHY[i].load(std::sync::atomic::Ordering::Relaxed))
 }
 
 /// Whether a structured view (`first`, `count` elements of `stride` bytes,
@@ -2852,6 +2878,8 @@ fn buffer_srv_on(
                 once!(
                     offset,
                     element,
+                    address,
+                    grids = shadow.has_grids(),
                     "buffer view: not on an element of its host copy, left null"
                 );
                 let why = match () {

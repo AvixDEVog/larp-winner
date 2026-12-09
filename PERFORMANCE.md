@@ -76,11 +76,11 @@ as the video memory budget changed.
 | What | How it is measured | Tool |
 |---|---|---|
 | Average fps | Bench lap (the port's built-in drive loop) or a play session's frame lines | bench harness; `play.log` |
-| 1 % and 0.1 % low fps | From per-frame times (`LARP_FRAME_CSV` / the bench's `frames.csv`) | not yet a script of its own: see `ROADMAP.md` |
+| 1 % and 0.1 % low fps | From per-frame times (`LARP_FRAME_CSV` / the bench's `frames.csv`) | `tools/regress.py` (see `REGRESSION.md`) |
 | Frame-time consistency | 99th percentile and worst frame of the lap | bench score |
 | Pipeline stalls | Count of frames that waited for a pipeline; freezes of 120 ms and more | `play.log` stall lines, the stutter script |
 | Video memory and RAM | The layer's memory lines and the card-busy line in the log | `play.log` |
-| Memory leaks | Memory at the same place at the start and end of a long session | manual; not yet done |
+| Memory leaks | Rise per minute over the second half of a session of 20 minutes or more | `tools/regress.py`; no long session recorded yet |
 | Stability | Crash dumps and `crashes.log` in the data folder; device-removed lines | `play.log` |
 | Picture | A person looks: shadows, objects missing or wrong, colours | manual play |
 | Existing features | Every "on by default" row of `CUSTOM_FEATURES.md` still logs its start line | `play.log` |
@@ -94,6 +94,12 @@ Rules for reporting:
 
 ## Needs manual play testing right now
 
+- Exe `7D60FEA6`: the Rendering view on F9 (does every row move; is "draws without a shader" 1 a
+  frame as the log says).
+- Shadows of people and objects after the 12-byte buffer fix: fewer missing or flickering?
+- Frame generation with the speckle filter on: fewer static dots or sparkle in generated frames?
+- The first frames after a pause or loading screen: no smear, and no visible flash either.
+- Frame generation 5x and 6x, if used: they now really ask for 5x and 6x.
 - Speckle filter colour change: does it remove the rainbow edges reported on water?
 - `LARP_ANISOTROPY=16`: sharper ground at flat angles with no visible cost?
 - `LARP_EVEN_PACING=1`: less judder at the cap with frame generation?

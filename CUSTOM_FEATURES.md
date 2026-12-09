@@ -56,6 +56,17 @@ The working source repository's first commit is GIMZZY V4.0.4 as shipped. There,
   `card_stood_us`), `pager.rs` (`moved`), `pipeline.rs`, `pipeline/make.rs` (`dash_counts`),
   `pipeline/blobs.rs` (`creation_times`). Every figure is a measurement; see the module's first
   comment for where each comes from and how a long frame's probable cause is said.
+- **Rendering view on F9** (the step after the performance view). Files:
+  `crates/larp-gpu/src/overlay/dash/render.rs` (new), the step in `overlay/perf.rs`, and counters
+  handed over by `host.rs` (the second's figures), `list.rs` (`barriers`), `pager.rs` (`asks`),
+  `pipeline/host.rs` (`refused`), `rt.rs` (`dash_counts`), `descriptor/host.rs` (`null_views`),
+  `draw.rs` (`indirect_why`), `dlss.rs` and `dlssfg.rs` (history resets), and the log's count of
+  warnings and errors from `crates/larp-core/src/logging.rs` through `larp-hle` `d3d12x.rs` and
+  `apps/larp/src/run.rs`.
+- **Rendering fixes of 9 December 2026**: lead lines in the fed heap's host heap (`shadow.rs`
+  `grid_line`, `host.rs` `uav_buffer_in_heap`); the HUD-less picture drawn as the shown one
+  (`dlssfg.rs` `hudless_drawn`); the upscaler's history reset after a break (`dlss.rs`
+  `history_is_old`); frame generation's highest rate (`dlssfg.rs` `MOST_GENERATED`).
 - **See-through panels** (F10, Settings, Panel opacity: solid / 85% / 70% / 55% / 40% / 25%; 70% unless
   picked; `LARP_PANEL_BLEND=0` keeps every panel solid and copied as GIMZZY has it). Files:
   `crates/larp-gpu/src/overlay.rs` (the see-through picture beside the solid one, the darker edge
@@ -120,7 +131,7 @@ Changed files, by how much was changed (lines added, ignoring line endings):
 | `crates/larp-gpu/src/cardmem.rs`, `pipeline.rs`, `pipeline/host.rs`, `lib.rs`, `crates/larp-game/src/settings.rs`, `crates/larp-shader/src/lib.rs` | 11 together |
 
 This table is as of exe `6DE47C3F` (9 December 2026); since then `cachelimit.rs` was added and
-`shader_cache.rs` joined the changed files (3 lines). Update it when a file joins or leaves the list.
+`shader_cache.rs` joined the changed files (3 lines). On 9 December 2026 `overlay/dash/render.rs` was added and `shadow.rs`, `dlss.rs`, `draw.rs`, `list.rs`, `rt.rs`, `descriptor/host.rs`, `crates/larp-core/src/logging.rs`, `crates/larp-hle/src/modules/d3d12x.rs` and `apps/larp/src/run.rs` joined the changed files. Update it when a file joins or leaves the list.
 
 ## What the base already had and LARP Winner builds on
 

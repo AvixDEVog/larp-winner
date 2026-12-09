@@ -92,7 +92,8 @@ pub fn toggle() {
     if !classic() {
         let next = match DASHBOARD.load(Ordering::Acquire) {
             DASH_HIDDEN => DASH_WHOLE,
-            DASH_WHOLE => DASH_SMALL,
+            DASH_WHOLE => DASH_RENDER,
+            DASH_RENDER => DASH_SMALL,
             _ => DASH_HIDDEN,
         };
         set_dashboard(&mut sampler, next);
@@ -115,6 +116,9 @@ static DASHBOARD: AtomicU8 = AtomicU8::new(DASH_HIDDEN);
 const DASH_HIDDEN: u8 = 0;
 const DASH_WHOLE: u8 = 1;
 const DASH_SMALL: u8 = 2;
+/// The rendering view (`super::dash::render`): F9's step between all of
+/// it and the small view.
+const DASH_RENDER: u8 = 3;
 
 /// [`DASHBOARD`], the environment read the first time.
 fn dashboard() -> u8 {
@@ -269,7 +273,7 @@ mod sampler {
 
     use super::super::{Band, Panel, Row, Span, Tone};
     use crate::hostmem::{Place, Pool};
-    use super::{BUSY, COMPACT, COPIED, DASHBOARD, DASH_HIDDEN, DASH_SMALL, HIDDEN, Ordering, PRESENTS, STATES, TOGGLES, dashboard, toggles};
+    use super::{BUSY, COMPACT, COPIED, DASHBOARD, DASH_HIDDEN, DASH_RENDER, DASH_SMALL, HIDDEN, Ordering, PRESENTS, STATES, TOGGLES, dashboard, toggles};
 
     /// The panel's width in characters. The graph has a bar for each three
     /// pixels of it before scaling ([`GRAPH`] frames).
@@ -382,7 +386,12 @@ mod sampler {
             super::super::show_in_corner(s.panel());
         }
         if dash != DASH_HIDDEN {
-            super::super::dash::refresh(now, &s.times, &s.minute, s.shown(), dash == DASH_SMALL, soon);
+            let view = match dash {
+                DASH_SMALL => super::super::dash::View::Small,
+                DASH_RENDER => super::super::dash::View::Rendering,
+                _ => super::super::dash::View::Whole,
+            };
+            super::super::dash::refresh(now, &s.times, &s.minute, s.shown(), view, soon);
         }
     }
 

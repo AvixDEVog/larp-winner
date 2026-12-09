@@ -1072,6 +1072,13 @@ static PLACED_AT: Mutex<Option<(u32, u32, f32, u32, u32)>> = Mutex::new(None);
 
 /// Whether the point `(x, y)` of a window's client area of `client` size is on the button of the
 /// panel in the middle (a [`Band::Header`] row, the panel's first).
+/// LARP Winner: names what counts the log's warnings and errors, for the
+/// dashboard's rendering view (the application makes the log, not this
+/// crate).
+pub fn log_counts_from(counts: fn() -> [u64; 2]) {
+    dash::log_counts_from(counts);
+}
+
 pub fn on_header_button(x: i32, y: i32, client: (i32, i32)) -> bool {
     let Some(placed) = *PLACED_AT.lock().unwrap_or_else(|e| e.into_inner()) else { return false };
     let panel = SLOTS[Place::Middle as usize].panel.lock().unwrap_or_else(|e| e.into_inner());

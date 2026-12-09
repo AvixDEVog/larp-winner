@@ -151,11 +151,41 @@ pub(crate) struct Shadow {
 /// placed in it from a later 64 KiB line on ([`Shadow::on_element`]).
 struct Lines {
     heap: windows::Win32::Graphics::Direct3D12::ID3D12Heap,
-    /// The heap's bytes: the copy's buffer's.
+    /// The copy's buffer's bytes: the heap's after its [`LEAD`].
     bytes: u64,
-    /// By line: the buffer from that line to the heap's end. Made at the
-    /// first view that needs the line and kept while the copy stands.
+    /// By the heap byte it begins at: the buffer from there to the heap's
+    /// end. Made at the first view that needs it and kept while the copy
+    /// stands.
     made: Mutex<Vec<(u64, ID3D12Resource)>>,
+}
+
+/// A host heap's line: where a buffer can be placed in it.
+const LINE: u64 = 1 << 16;
+/// The lines a fed copy's heap has ahead of the copy's buffer: buffers
+/// placed in them begin one or two lines below the copy's first byte, which
+/// puts a view anywhere in the copy on a 12-byte element (65,536 mod 12 is
+/// 4), the heap's first lines included.
+const LEAD_LINES: u64 = 2;
+const LEAD: u64 = LEAD_LINES * LINE;
+
+/// Where in a fed copy's host heap a buffer begins for the copy's byte
+/// `offset` to lie a whole number of `element`s into it: the heap byte the
+/// buffer begins at, and the byte's offset in that buffer. The copy's own
+/// buffer begins [`LEAD`] into the heap and holds `bytes`. `None` if no
+/// line serves.
+///
+/// A line below the copy's first byte is tried first (they serve every
+/// offset on 4 bytes for 12-byte elements), then a line after it, which
+/// needs the offset to be at least that far in.
+fn grid_line(offset: u64, element: u64, bytes: u64) -> Option<(u64, u64)> {
+    if element == 0 || offset >= bytes {
+        return None;
+    }
+    if let Some(k) = (1..=LEAD_LINES).find(|&k| (offset + k * LINE).is_multiple_of(element)) {
+        return Some((LEAD - k * LINE, offset + k * LINE));
+    }
+    let k = (1..element).find(|&k| k * LINE <= offset && (offset - k * LINE).is_multiple_of(element))?;
+    Some((LEAD + k * LINE, offset - k * LINE))
 }
 
 /// What a copy in the card's memory ([`cards`]) has beside the buffer
@@ -2165,7 +2195,7 @@ impl Shadow {
     /// the copies of memory the GPU owns.
     fn fed_copy(start: u64, len: u64) -> Option<Shadow> {
         let size = len.next_multiple_of(1 << 16);
-        let (buffer, heap) = host()?.uav_buffer_in_heap(crate::hostmem::Pool::FedHeap, size)?;
+        let (buffer, heap) = host()?.uav_buffer_in_heap(crate::hostmem::Pool::FedHeap, size, LEAD)?;
         crate::host::name(&buffer, || format!("the title's graphics heap {start:#x}+{len:#x}, fed in the card's memory"));
         // SAFETY: a live buffer.
         let gpu = unsafe { buffer.GetGPUVirtualAddress() };
@@ -2209,9 +2239,10 @@ impl Shadow {
     /// within one submission: the host is taken to read a buffer's bytes
     /// where they lie.
     ///
-    /// A view in the heap's first line (or its first two, where its bytes
-    /// lie 8 past an element) has no line below it to start from, and is
-    /// left null. Every other copy is a buffer of its own with no heap to
+    /// The heap has two lines ahead of the copy's buffer ([`LEAD`]), so a
+    /// view in the copy's first lines has a line below it to start from
+    /// too ([`grid_line`]); before, such a view was left null.
+    /// Every other copy is a buffer of its own with no heap to
     /// place in: its views off its elements are left null. Unordered views
     /// off an element are not made here at all (`crate::descriptor::host`
     /// `buffer_uav`).
@@ -2221,18 +2252,11 @@ impl Shadow {
             return None;
         }
         let offset = address.checked_sub(self.start)?;
-        let line = 1u64 << 16;
-        // 65,536 mod `element` repeats within `element` lines; line 0 is the
-        // copy's own buffer.
-        let k = (1..element).find(|&k| k * line <= offset && (offset - k * line).is_multiple_of(element))?;
-        let from = k * line;
-        if from >= lines.bytes {
-            return None;
-        }
-        let bytes = lines.bytes - from;
+        let (from, at) = grid_line(offset, element, lines.bytes)?;
+        let bytes = LEAD + lines.bytes - from;
         let mut made = lines.made.lock().unwrap_or_else(|e| e.into_inner());
-        if let Some(buffer) = made.iter().find(|m| m.0 == k) {
-            return Some((buffer.1.clone(), offset - from, bytes));
+        if let Some(buffer) = made.iter().find(|m| m.0 == from) {
+            return Some((buffer.1.clone(), at, bytes));
         }
         let buffer = host()?.uav_buffer_from(&lines.heap, from, bytes)?;
         crate::host::name(&buffer, || {
@@ -2242,10 +2266,10 @@ impl Shadow {
             "fed graphics heap: a buffer of {} MB placed at {from:#x} of its host heap of {} MB for typed buffer views of \
              {element}-byte elements on its element grid",
             bytes >> 20,
-            lines.bytes >> 20
+            (LEAD + lines.bytes) >> 20
         );
-        made.push((k, buffer.clone()));
-        Some((buffer, offset - from, bytes))
+        made.push((from, buffer.clone()));
+        Some((buffer, at, bytes))
     }
 
     /// `LARP_COPY_SLABS=verify|1`: a reused card piece's width, which the
@@ -5460,6 +5484,36 @@ pub(crate) fn near(va: u64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The view the play log of 8 December named (44,080 bytes into its
+    /// copy, 12-byte elements) had no line below it and read nothing; with
+    /// the heap's lead it has one, as has every offset on 4 bytes.
+    #[test]
+    fn a_12_byte_view_anywhere_in_the_fed_heap_is_on_an_element() {
+        let bytes = 0xae0_0000u64;
+        let (from, at) = grid_line(44_080, 12, bytes).expect("served from the lead");
+        assert!(from < LEAD && from.is_multiple_of(LINE));
+        assert!(at.is_multiple_of(12));
+        // The same byte of the heap either way.
+        assert_eq!(from + at, LEAD + 44_080);
+        for offset in (0..4 * LINE).step_by(4).chain((bytes - 4 * LINE..bytes).step_by(4)) {
+            if offset % 12 == 0 {
+                continue;
+            }
+            let (from, at) = grid_line(offset, 12, bytes).unwrap_or_else(|| panic!("{offset} not served"));
+            assert!(from.is_multiple_of(LINE) && at.is_multiple_of(12), "{offset}");
+            assert_eq!(from + at, LEAD + offset, "{offset}");
+            assert!(from + at + 12 <= LEAD + bytes || offset + 12 > bytes, "{offset}");
+        }
+        // Other element sizes keep what served them: a later line.
+        let (from, at) = grid_line(5 * LINE + 8, 20, bytes).expect("a later line");
+        assert!(at.is_multiple_of(20));
+        assert_eq!(from + at, LEAD + 5 * LINE + 8);
+        // Off 4 bytes nothing can serve, nor past the copy's end.
+        assert_eq!(grid_line(44_081, 12, bytes), None);
+        assert_eq!(grid_line(bytes, 12, bytes), None);
+        assert_eq!(grid_line(8, 0, bytes), None);
+    }
 
     /// The memory line's count of windows: each copy once, and apart those
     /// the sweep cannot let go, by what keeps them.

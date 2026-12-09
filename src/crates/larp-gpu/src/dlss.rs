@@ -834,7 +834,35 @@ struct Feature {
     camera: Mutex<[[[f32; 4]; 4]; 2]>,
     /// DelusionFix: the dispatch that follows the last good evaluation (0: no history).
     next_dispatch: AtomicU64,
+    /// When the last good evaluation was: its history is old after a long
+    /// while without one ([`history_is_old`]).
+    last_good: Mutex<Option<std::time::Instant>>,
 }
+
+/// How long without an evaluation makes a feature's history old: longer
+/// than any hitch in play, shorter than a pause or a loading screen.
+const HISTORY_KEPT: std::time::Duration = std::time::Duration::from_secs(1);
+
+/// Whether a feature's history is too old to build on: `since` its last
+/// good evaluation (`None`: it has none, which is a reset by itself).
+///
+/// Frames the title does not upscale (a pause, a loading screen) do not
+/// advance its dispatch count, so the first frame after them followed the
+/// last one before them by number, and DLSS was handed a history from
+/// before the break unless the title asked for a reset itself.
+fn history_is_old(since: Option<std::time::Duration>) -> bool {
+    since.is_some_and(|gap| gap > HISTORY_KEPT)
+}
+
+/// Evaluations that reset the upscaler's history, since the start.
+static RESETS_SINCE_START: AtomicU64 = AtomicU64::new(0);
+
+/// Evaluations and the history resets among them since the start, for the
+/// dashboard.
+pub(crate) fn evaluated_and_resets() -> [u64; 2] {
+    [EVALUATIONS_SINCE_START.load(Relaxed), RESETS_SINCE_START.load(Relaxed)]
+}
+static EVALUATIONS_SINCE_START: AtomicU64 = AtomicU64::new(0);
 
 impl Drop for Feature {
     fn drop(&mut self) {
@@ -1267,6 +1295,7 @@ fn make_feature(
     );
     Some(Feature {
         next_dispatch: AtomicU64::new(0),
+        last_good: Mutex::new(None),
         handle: handle as usize,
         params: params as usize,
         render,
@@ -1514,6 +1543,10 @@ pub extern "system" fn dispatch(context: *mut *mut c_void, desc: *const u8) -> u
             let _held = lock();
             // A dispatch before this one that never reached DLSS: its history is old.
             let reset = reset || feature.next_dispatch.load(Relaxed) != dispatch_number;
+            // Nor is it of use after a long while without one.
+            let now = std::time::Instant::now();
+            let mut last_good = feature.last_good.lock().unwrap_or_else(|e| e.into_inner());
+            let reset = reset || history_is_old(last_good.map(|at| now.duration_since(at)));
             if let (Some(outputs), Some((_, camera))) = (&guides, &rr_inputs) {
                 map.set_resource(c"DLSS.Input.DiffuseAlbedo", outputs.albedo.as_raw());
                 map.set_resource(c"DLSS.Input.SpecularAlbedo", outputs.specular.as_raw());
@@ -1550,6 +1583,8 @@ pub extern "system" fn dispatch(context: *mut *mut c_void, desc: *const u8) -> u
             let result = unsafe { (ngx.evaluate)(raw, feature.handle as *const c_void, map.params, std::ptr::null()) };
             let next = if succeeded(result) { dispatch_number.wrapping_add(1) } else { 0 };
             feature.next_dispatch.store(next, Relaxed);
+            *last_good = succeeded(result).then_some(now);
+            drop(last_good);
             (result, reset)
         };
         // NGX left the list in a state of its own.
@@ -1560,6 +1595,8 @@ pub extern "system" fn dispatch(context: *mut *mut c_void, desc: *const u8) -> u
             EVALUATED.fetch_add(1, Relaxed);
             RECONSTRUCTED.fetch_add(u64::from(rr), Relaxed);
             RESETS.fetch_add(u64::from(reset), Relaxed);
+            EVALUATIONS_SINCE_START.fetch_add(1, Relaxed);
+            RESETS_SINCE_START.fetch_add(u64::from(reset), Relaxed);
             code = FFX_OK;
             crate::sharpen::record(list, state, out, ctx.flags & FFX_HDR != 0);
             // The frame's depth, motion vectors and camera, for the frame
@@ -1737,5 +1774,24 @@ mod nan_guard_tests {
         assert_eq!(sanitize_scalars(2.5, 8.3), (2.5, 8.3));
         assert_eq!(sanitize_scalars(0.0, -1.0), (1.0, 16.667));
         assert_eq!(sanitize_scalars(f32::NAN, f32::INFINITY), (1.0, 16.667));
+    }
+}
+
+#[cfg(test)]
+mod history_tests {
+    use super::{HISTORY_KEPT, history_is_old};
+    use std::time::Duration;
+
+    /// A feature's history is built on from frame to frame and through a
+    /// hitch, and not after a pause or a loading screen; one never
+    /// evaluated has none (its first evaluation resets by itself).
+    #[test]
+    fn history_is_old_after_a_break_and_not_after_a_hitch() {
+        assert!(!history_is_old(None));
+        assert!(!history_is_old(Some(Duration::from_millis(7))));
+        assert!(!history_is_old(Some(Duration::from_millis(520))));
+        assert!(!history_is_old(Some(HISTORY_KEPT)));
+        assert!(history_is_old(Some(HISTORY_KEPT + Duration::from_millis(1))));
+        assert!(history_is_old(Some(Duration::from_secs(30))));
     }
 }

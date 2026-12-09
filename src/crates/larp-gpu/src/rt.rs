@@ -4825,6 +4825,15 @@ fn positions_report(frames: f64, delta: &[u32]) {
     );
 }
 
+/// LARP Winner, for the rendering view (`crate::overlay::render`): the
+/// structures built, updated in place and the top levels built, and the
+/// builds refused, as [`C`] has them: since the start in a plain build (a
+/// diagnostics build's report takes them each time it runs).
+pub(crate) fn dash_counts() -> [u64; 4] {
+    let c = |i: usize| C[i].load(Ordering::Relaxed);
+    [c(C_BUILDS), c(C_UPDATES), c(C_TOPS), (C_REFUSED..C_PREBUILD_ZERO).map(c).sum()]
+}
+
 /// Counter values at the last report: the sites' cells, instance misses.
 #[cfg(feature = "diagnostics")]
 static LAST: Mutex<Vec<u32>> = Mutex::new(Vec::new());

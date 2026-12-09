@@ -83,3 +83,5 @@ archive. Only then:
 | `CHANGELOG.md` | Versions in order, newest first |
 | `ROADMAP.md` | Planned work, what exists already, what is not possible yet |
 | `CHANGES-WINNER.md` | Per-change detail and how each was checked (older, still valid) |
+
+`REGRESSION.md` and `tools/regress.py`: how a change is compared with the build before it (scenes, what to look for, recording and comparing sessions). Record the scene before and after any change that claims a gain.

@@ -32,7 +32,7 @@ the user's local application data. The layer does not delete it.
 
 ## 2. Performance dashboard (F9)
 
-**Built (exe `43E5B77E`: on F9 with a small view, F11 no longer a key, labels for new players, see-through panels), not yet seen in game.** `crates/larp-gpu/src/overlay/dash.rs`, on the F9
+**Built (exe `7D60FEA6`: on F9 with a rendering view and a small view, F11 not a key, labels for new players, see-through panels), not yet seen in game.** `crates/larp-gpu/src/overlay/dash.rs`, on the F9
 panel's sampler and the overlay's drawing code, in a fourth overlay place (top right). The table
 says what each row is made from. Still to do here: the controls and presets (last rows), and a look
 at it in a real session: that every row moves as it should, what it costs with the game running
@@ -53,6 +53,8 @@ at it in a real session: that every row moves as it should, what it costs with t
 | GPU synchronisation delays | **Built**: ms per frame the submitting thread waited for the card, and each queue for the other | Needs play |
 | Stutter detection and probable cause | **Built**: a frame half again as long as the usual one (and 8 ms longer) is kept for a minute with what moved during it: a draw waited for a pipeline, the card was waited for, a burst of page faults, pipelines compiling, streaming; or "no layer counter moved" | Needs play: compare with the log's lines for the same frames |
 | Memory leak indicator | **Built**: committed memory and video memory noted every 10 s from the start of the run (shown or not); growth per minute over 10 min; 'steady rise' only when 20 to 30 min rose by 5 MB a minute or more with both halves rising | Needs play: a long session to see that travel alone does not trip it |
+| Rendering diagnostics | **Built**: F9's second step, `overlay/dash/render.rs`: a frame's work, what was not drawn and why, cache misses, video memory, ray tracing builds, history resets, the log's warnings and errors, frame spikes | Needs play |
+| Diagnostic toggles | The F10 menu already switches the upscaler, frame generation, ray tracing, the speckle filter and the game's anti-aliasing live; the rendering view points there | None added: a second set of the same switches would be a duplicate |
 | Controls and presets (Balanced, Performance, Ultra Performance, Custom, reset) | The F10 menu has per-setting defaults and the `graphics` levels; no reset-all; switch-type settings only take effect at the next start | A dashboard page of real controls only: each must change something measurable or it is not added. Presets must not lower picture quality without saying so |
 | Lightweight | **Built**: hidden, one note of memory every 10 s; shown, about a dozen atomic reads a frame and a redraw twice a second. Its drawing takes 0.49 ms per redraw in an optimized build at a 1080-line scale (432 x 887 pixels; it was 1.35 ms before each glyph's pixel cover was kept, which also speeds the F9 panel and the F10 menu, with pixels unchanged at 34 sizes). | Needs play: the dashboard's last row gives its cost in game |
 
@@ -78,16 +80,33 @@ not left in.
 
 ## 4. Regression tooling
 
-- A script for 1 % and 0.1 % lows from a session's frame times (the bench has `frames.csv`; play
-  sessions need `LARP_FRAME_CSV` or the panel's own sampler).
-- A memory-over-time check for leaks: memory at the same place at the start and end of a long session.
+- **Built**: `tools/regress.py` records a session from its play log (and the per-frame CSV for 1 %
+  and 0.1 % lows and P99) and compares two; `REGRESSION.md` has the scenes and the steps. Tried on
+  two real logs; no before/after pair has been recorded with it yet.
+- Screenshot comparison is by eye. A pixel comparison would need a fixed camera and both temporal
+  features off; not built.
 - The analysis scripts used so far (card times, stutter score, spikes, tables) live outside this
   repository; bring them in under `tools/` once cleaned of personal paths.
 
 ## 5. Open issues
 
-- One compute shader (`eae3498e6553afa8`) is refused by the driver at every start and its dispatch
-  is dropped each frame in some scenes. Effect on the picture unknown.
+- Compute shader `eae3498e6553afa8` (`CS_CalcRasterClassificationListCounts`, 1,024 threads, uses
+  group memory) is refused at every start and its dispatch dropped every frame of gameplay. Cause
+  proven on 9 December 2026 with the offline translator and Direct3D's debug layer: "Shader wants
+  wave lane count of 64 but maximum wave lane count for device is 32". Every 32-lane form the
+  translator has leaves it at 64; the lane-pairs rule does not apply (it needs a program without
+  group memory). Its sibling `b8f3f797...` has a hand-made replacement in `shader-replace`; this
+  one needs the same or a new translator form. What the picture loses is not known.
+- An indirect mesh draw is dropped now and then; the log will say why from exe `7D60FEA6` on.
+- About five buffer views a frame are left empty because the game asks for zero elements. Taken to
+  be harmless; the new log line gives the mix of reasons.
+- Free PC memory fell to 222 MB in the session of 9 December (2 GB free when the game started):
+  other programs held most of the 32 GB. This is the condition the multi-second freezes need.
+- Crash evidence is thin: Direct3D's breadcrumbs (`LARP_D3D12_DRED`) are off unless set, the crash
+  record lacks thread, uptime and build, and the launcher keeps six logs only, so the log of each
+  of the four recorded crashes was already gone. Not changed yet.
+- Reflex 2 (frame warp) and dynamic multi frame generation have no bindings in the source and no
+  SDK headers in the repository; not attempted.
 - Rainbow edges reported on water and some textures. The speckle filter's colour handling is fixed
   in `dev`; whether that was the cause is not confirmed.
 - Freezes of several seconds when Windows trims the game's memory on a 32 GB PC.

@@ -1305,6 +1305,7 @@ extern "system" fn barrier(this: This, count: u32, barriers: *const Barrier) -> 
                     host.len(),
                 )
             };
+            BARRIERS.fetch_add(host.len() as u64, std::sync::atomic::Ordering::Relaxed);
             // SAFETY: an open list and live resources.
             unsafe { list.list.ResourceBarrier(host) };
         }
@@ -2701,6 +2702,17 @@ extern "system" fn execute_indirect(
             "indirect execution: dropped (said once per signature)"
         );
     }
+}
+
+/// LARP Winner: the title's resource barriers recorded into host lists
+/// since the start (the layer's own, around its copies and passes, are not
+/// counted): the rendering view's barriers a frame
+/// (`crate::overlay::render`).
+static BARRIERS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// [`BARRIERS`] now.
+pub(crate) fn barriers() -> u64 {
+    BARRIERS.load(std::sync::atomic::Ordering::Relaxed)
 }
 
 /// Indirect executions dropped since the last call.

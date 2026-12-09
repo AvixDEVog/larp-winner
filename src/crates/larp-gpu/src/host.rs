@@ -13236,6 +13236,32 @@ impl Meter {
         #[cfg(feature = "diagnostics")]
         crate::nullviews::line(frames);
         crate::overlay::perf::second(card_clock_line(frames, ms), copy_mb);
+        // LARP Winner: the same second for the dashboard's rendering view.
+        crate::overlay::dash::render_second(crate::overlay::dash::RenderSecond {
+            draws,
+            preparing_ms: cpu,
+            waiting_ms: gpu,
+            sent: [copy_ms, copy_mb],
+            back: [back_ms, back_mb],
+            dropped,
+            indirect,
+        });
+        // And why views were left empty and indirect executions dropped,
+        // which the log could not say before.
+        {
+            let named = |names: &[&str], counts: &[u64]| {
+                let said: Vec<String> =
+                    names.iter().zip(counts).filter(|(_, n)| **n > 0).map(|(name, n)| format!("{name} {n}")).collect();
+                if said.is_empty() { "none".to_string() } else { said.join(", ") }
+            };
+            tracing::debug!(
+                "since the start: buffer views left reading nothing: {}; indirect executions dropped: {}; host pipelines \
+                 refused: {}",
+                named(&crate::descriptor::host::NULL_WHYS, &crate::descriptor::host::null_views()),
+                named(&crate::draw::INDIRECT_WHYS, &crate::draw::indirect_why()),
+                crate::pipeline::host::refused(),
+            );
+        }
         crate::hostmem::second();
         crate::heapfeed::line(frames);
         copy_line(frames);
@@ -14425,12 +14451,17 @@ impl Host {
     /// is: the heap is new and made zeroed. The heap is counted in `pool`
     /// (`crate::hostmem`).
     #[track_caller]
-    pub(crate) fn uav_buffer_in_heap(&self, pool: Pool, size: u64) -> Option<(ID3D12Resource, ID3D12Heap)> {
+    ///
+    /// `lead` (a multiple of 64 KiB) is room in the heap ahead of the
+    /// buffer: the heap is `lead + size` bytes and the buffer begins `lead`
+    /// into it, so a further buffer can also begin below the first one's
+    /// first byte.
+    pub(crate) fn uav_buffer_in_heap(&self, pool: Pool, size: u64, lead: u64) -> Option<(ID3D12Resource, ID3D12Heap)> {
         crate::made::at("card buffer", size);
         MADE[4].fetch_add(1, Ordering::Relaxed);
         MADE[5].fetch_add(size, Ordering::Relaxed);
         let desc = D3D12_HEAP_DESC {
-            SizeInBytes: size.max(1),
+            SizeInBytes: (lead + size).max(1),
             Properties: D3D12_HEAP_PROPERTIES {
                 Type: D3D12_HEAP_TYPE_DEFAULT,
                 ..Default::default()
@@ -14451,7 +14482,7 @@ impl Host {
             }
         };
         crate::hostmem::heap(pool, &heap);
-        let buffer = self.uav_buffer_from(&heap, 0, size)?;
+        let buffer = self.uav_buffer_from(&heap, lead, size)?;
         note_buffer("unordered access, over a heap of its own", &buffer, size);
         Some((buffer, heap))
     }
