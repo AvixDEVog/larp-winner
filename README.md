@@ -91,8 +91,8 @@ Copy `src\target\release\larp.exe` over `bin\larp.exe`.
 
 ## Mods
 
-The release zip has none. Optional mods are in `mods\` of the repository, each a folder you drag
-into `bin\`; `mods\README.md` has the steps. The first one is Open Interiors (needs VISE, which is not included).
+The build itself has none. Optional mods are in `mods\` (in the repository and in the
+`-with-mods` zip), each a folder you drag into `bin\`; `INSTALL.txt` has the requirements and steps; `mods\README.md` has the steps. The first one is Open Interiors (needs VISE, which is not included).
 
 ## Contributors
 
