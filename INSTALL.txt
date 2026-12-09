@@ -26,8 +26,8 @@ INSTALL THE BUILD
   F10 in game opens the settings. play-safe.cmd starts with every larp-winner switch off.
 
 MODS
-  The build has none. Optional mods and their instructions are in their own repository:
-  https://github.com/AvixWinner/larp-winner-mods
+  The build has none. Mods are separate, one repository each. Open All Interiors:
+  https://github.com/AvixWinner/open-all-interiors
 
 IF SOMETHING IS WRONG
   - Windows Defender may flag larp.exe (it flagged the base build's exe too on the build PC).
