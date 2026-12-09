@@ -6,6 +6,27 @@ below says how far the evidence goes: **played** (seen in real sessions on the b
 
 ## Unreleased (branch `dev`)
 
+- **Fixes brought in from LarpCity v1.3.0** (another GPL-3 fork of the same base; exe `0C33CC86`).
+  Each is a small port marked in the source, not a merge; nothing is synchronised.
+  - **The compute pass missing every frame is fixed.** `CS_CalcRasterClassificationListCounts`
+    (`eae3498e6553afa8`) now translates to a 32-lane form. Checked: offline on the build PC with
+    Direct3D's debug layer (translated, validated, pipeline created). **Needs play.** The translator
+    changed, so **the first start translates every shader again, once** (10 to 30 minutes by
+    LarpCity's notes; the old cache entries stay on disk for the build before).
+  - **Frame generation gets the game's camera** (their fix for flicker on a driven car's bumper
+    and wheels). `LARP_SLFG_MATRICES=0` gives the still camera back. Checked: compile. **Needs play.**
+  - **Crash guard**: a descriptor table list short of a record is built whole instead of read past
+    its end (their crash after about 30 minutes of play). Checked: compile.
+  - **Vertex range overflow** in rectangle draws refused instead of wrapped. Checked: compile.
+  - **Eight more one-time bake draws are waited for** instead of dropped (character decoration,
+    BRDF and lookup tables: dropped once they stayed black). Checked: compile. **Needs play.**
+  - **Loading: each DirectStorage worker reads through its own file handle** on drives without
+    seek cost. `LARP_STORAGE_READERS=0` turns it off. Checked: compile; speed not measured here.
+  - **Shader cache files**: a leftover temporary file or two writers of the same entry no longer fail.
+  - Looked at and left out: their whole translator (it lacks things this build has), their
+    stair-step shadow rule (it reverses a GIMZZY choice that removed dark blocks), their submit
+    path changes (entangled with code this build does differently).
+  - Not done yet: their keyboard and mouse controls (see `ROADMAP.md`).
 - **Rendering view on F9** (exe `7D60FEA6`). F9 now steps performance, rendering, small view,
   hidden. The rendering view shows a frame's work (GPU and CPU time, waiting for the GPU, draw
   calls, resource barriers, MB sent to and read back from the card), what was not drawn (draws

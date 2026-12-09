@@ -90,8 +90,15 @@ not left in.
 
 ## 5. Open issues
 
-- Compute shader `eae3498e6553afa8` (`CS_CalcRasterClassificationListCounts`, 1,024 threads, uses
-  group memory) is refused at every start and its dispatch dropped every frame of gameplay. Cause
+- **Controls.** The keyboard is mapped as a gamepad (`bindings.ini`): at the wheel the gas is the
+  left mouse button and W only pushes the stick; the mouse is read by polling the pointer; after
+  any controller press the keyboard stays off for the session. LarpCity v1.3.0 has a PC layout
+  (W/S gas and brake at the wheel, Space handbrake, raw mouse input, keys handed back when the
+  pad is idle, `controls.ini` profiles) in about 14,000 lines over ten files with hooks in the
+  settings menu and the presenter. A port of that subsystem is the open piece of work; F9, F10
+  and the menu's own input must survive it.
+- FIXED in exe `0C33CC86` (needs play), kept for the record: compute shader `eae3498e6553afa8` (`CS_CalcRasterClassificationListCounts`, 1,024 threads, uses
+  group memory) was refused at every start and its dispatch dropped every frame of gameplay. Cause
   proven on 9 December 2026 with the offline translator and Direct3D's debug layer: "Shader wants
   wave lane count of 64 but maximum wave lane count for device is 32". Every 32-lane form the
   translator has leaves it at 64; the lane-pairs rule does not apply (it needs a program without

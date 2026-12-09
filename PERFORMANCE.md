@@ -94,6 +94,10 @@ Rules for reporting:
 
 ## Needs manual play testing right now
 
+- Exe `0C33CC86`: the first start translates every shader again. Then: F9 Rendering view, "draws
+  without a shader" should now read 0; the car's rear bumper and wheels with frame generation on
+  (and thin edges for ghosting: `LARP_SLFG_MATRICES=0` is the comparison); skin and interiors not
+  black; loading time.
 - Exe `7D60FEA6`: the Rendering view on F9 (does every row move; is "draws without a shader" 1 a
   frame as the log says).
 - Shadows of people and objects after the 12-byte buffer fix: fewer missing or flickering?

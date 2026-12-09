@@ -1645,6 +1645,19 @@ fn sl_stretched(side: &mut Presenting, window: [u32; 2], format: DXGI_FORMAT) ->
     Some(t)
 }
 
+/// Whether every number of the camera given to Streamline is finite: its four matrices,
+/// its place and its axes.
+fn camera_is_finite(c: &crate::streamline::Constants) -> bool {
+    [&c.view_to_clip, &c.clip_to_view, &c.clip_to_prev_clip, &c.prev_clip_to_clip]
+        .iter()
+        .flat_map(|m| m.iter().flatten())
+        .chain(c.position.iter())
+        .chain(c.up.iter())
+        .chain(c.right.iter())
+        .chain(c.forward.iter())
+        .all(|v| v.is_finite())
+}
+
 /// The camera given to Streamline as one that does not move (as Darner gives it): identity
 /// between frames, at the origin, with a left-handed projection from the planes and the view
 /// angle at the render size's aspect; a far plane past 1e30 is at infinity.
@@ -1772,9 +1785,11 @@ fn streamline_frame(
     constants.reset = u8::from(reset);
     constants.motion_vectors_dilated = flag("LARP_SLFG_DILATED", 0);
     constants.motion_vectors_jittered = flag("LARP_SLFG_JITTERED", u8::from(inputs.vectors_jittered));
-    // larpcity/larp#554: the motion vectors carry the camera's motion, so real camera matrices
-    // took it twice and ghosted edges. `LARP_SLFG_MATRICES=1` gives the old ones.
-    if flag("LARP_SLFG_MATRICES", 0) == 0 {
+    // LARP Winner, as LarpCity v1.3.0 (its issue 3838): DLSS-G gets the game's camera. With a
+    // camera that never moves (larpcity/larp#554, what this was until exe 7D60FEA6) a driven
+    // car's bumper and wheels flickered in generated frames. `LARP_SLFG_MATRICES=0` gives the
+    // still camera back for a comparison; so does a camera with a number that is not finite.
+    if flag("LARP_SLFG_MATRICES", 1) == 0 || !camera_is_finite(&constants) {
         still_camera(&mut constants, inputs.vectors_size, inputs.depth_inverted);
     }
     if !crate::streamline::set_constants(frame, &constants) {
