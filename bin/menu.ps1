@@ -24,7 +24,15 @@ Write-Host @"
 "@ -ForegroundColor Magenta
 $console = Read-Choice 'Which Xbox?' @('Series X', 'Series S') 1
 $sizes = @('3840x2160', '7680x2160', '5120x2160', '5120x1440', '3440x1440', '3840x2400', '2880x1800', '2560x1600', '2560x1440', '1920x1080', '1664x936', '1280x720')
-$size = $sizes[(Read-Choice 'Which resolution?' $sizes 9)]
+# Enter picks the screen's own size when it is in the list: a smaller picture is stretched to the
+# screen by Windows and looks soft. Read from the video card (a scaled desktop reports less).
+$screenDefault = 9
+try {
+    $vc = Get-CimInstance Win32_VideoController -ErrorAction Stop | Where-Object { $_.CurrentHorizontalResolution } | Select-Object -First 1
+    $own = [array]::IndexOf($sizes, "$($vc.CurrentHorizontalResolution)x$($vc.CurrentVerticalResolution)")
+    if ($own -ge 0) { $screenDefault = $own + 1; Write-Host ""; Write-Host "Your screen is $($sizes[$own])." }
+} catch { }
+$size = $sizes[(Read-Choice 'Which resolution?' $sizes $screenDefault)]
 $run = @{ Resolution = $size }
 if ($console -eq 1) { $run.SeriesS = $true }
 if ($Intro) { $run.Intro = $true }

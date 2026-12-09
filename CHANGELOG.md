@@ -6,6 +6,13 @@ below says how far the evidence goes: **played** (seen in real sessions on the b
 
 ## Unreleased (branch `dev`)
 
+- **The start menu offers the screen's own resolution** (`bin\menu.ps1`). Enter at "Which
+  resolution?" now picks the screen's size when it is in the list (read from the video card), in
+  place of always 2560x1440. Why: on a 3840x2160 screen the old default drew 2560x1440 (1280x720
+  inside, at the upscaler's default half scale) and Windows stretched it to the screen, which
+  made distant trees soft. Sessions on the build PC: title frame rate median 42 at 2560x1440
+  against 36 at 3840x2160 (1920x1088 inside), different places, so the cost is a rough reading.
+  Checked: **unit** (dry run of the menu); the sharper picture is not yet looked at in play.
 - **Keyboard driving** (exe `893B8013`). At the wheel of a car, boat or bike, W is gas and S is
   brake (the move up and down keys, beside the mouse buttons as before), A and D steer, and Space
   is the handbrake (the A button there, not what Space presses on foot). The idea and the
