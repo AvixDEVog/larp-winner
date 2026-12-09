@@ -21,3 +21,8 @@ LARP_SAMPLER_ORDER=1
 # Optional, off: with frame generation, the HUD and minimap in their own 4K layer, so generated
 # frames do not smear the rotating minimap. Costs some video memory.
 #LARP_UI_PLANE=on
+
+# Optional, off: the game streams less texture detail when Windows gives it less video memory
+# (another program holds part of the card) and gives it back when there is room. New in 1.0.1,
+# unit-tested, not yet run in game.
+#LARP_STREAM_FOLLOW=1

@@ -226,6 +226,150 @@ fn lower_budget() {
     );
 }
 
+/// `LARP_STREAM_FOLLOW=1` (larp-winner, off unless set): the title's
+/// streaming budgets follow the card memory the system really gives.
+///
+/// The title's budgets are constants sized for a console ([`lower_budget`]).
+/// When another program holds a large part of the card, the system's budget
+/// for this process falls far below what those constants make the title
+/// stream (measured 8 Dec 2026: 8.3 GB of 16 beside another game, 12.9 GB
+/// alone), the kept textures are all dropped and the use still sits at the
+/// budget: textures are then thrown out and read again in turn. The title's
+/// own answer to less memory is its fit, which lowers the level caps of the
+/// lowest priority owners of a category over its budget, so this lowers
+/// the category budgets by a sixteenth of the title's own at a time while
+/// the use stays within a thirty-second of the budget for [`FOLLOW_OVER`],
+/// and gives a sixteenth back after [`FOLLOW_ROOM`] with [`FOLLOW_SPARE`]
+/// free under the layer's target. Never under [`FOLLOW_LEAST`] sixteenths,
+/// never over the title's own (or the launch's `--stream-budget`).
+///
+/// The pool's budget is lowered with them but never under the pool's use
+/// plus [`FOLLOW_POOL_ROOM`]: a hand-out past the pool's budget is refused,
+/// and the use only falls as the fit thins, so the pool's follows it down.
+static BASE: OnceLock<(u64, [u64; CATEGORIES])> = OnceLock::new();
+
+const FOLLOW_LEAST: u32 = 8;
+const FOLLOW_OVER: std::time::Duration = std::time::Duration::from_secs(8);
+const FOLLOW_ROOM: std::time::Duration = std::time::Duration::from_secs(45);
+const FOLLOW_SPARE: u64 = 2 << 30;
+const FOLLOW_POOL_ROOM: u64 = 128 << 20;
+const FOLLOW_EVERY: std::time::Duration = std::time::Duration::from_secs(1);
+
+struct Follow {
+    sixteenths: u32,
+    looked: Option<std::time::Instant>,
+    over_since: Option<std::time::Instant>,
+    room_since: Option<std::time::Instant>,
+}
+
+static FOLLOW: Mutex<Follow> = Mutex::new(Follow { sixteenths: 16, looked: None, over_since: None, room_since: None });
+
+fn follow_on() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = std::env::var("LARP_STREAM_FOLLOW").is_ok_and(|v| !matches!(v.trim(), "" | "0" | "off"));
+        if on {
+            tracing::info!(
+                "streamed memory: the title's streaming budgets follow the card memory the system gives (LARP_STREAM_FOLLOW)"
+            );
+        }
+        on
+    })
+}
+
+/// The sixteenths after a look: one less after `over` at the budget, one
+/// more after `room` with memory to spare, else the same.
+fn follow_step(sixteenths: u32, over: std::time::Duration, room: std::time::Duration) -> u32 {
+    if over >= FOLLOW_OVER {
+        sixteenths.saturating_sub(1).max(FOLLOW_LEAST)
+    } else if room >= FOLLOW_ROOM {
+        (sixteenths + 1).min(16)
+    } else {
+        sixteenths
+    }
+}
+
+/// A budget of `base` at `sixteenths`, a multiple of 64 KiB.
+fn follow_budget(base: u64, sixteenths: u32) -> u64 {
+    ((u128::from(base) * u128::from(sixteenths) / 16) as u64) & !0xFFFF
+}
+
+/// The pool's budget at `sixteenths`: not under the pool's use plus
+/// [`FOLLOW_POOL_ROOM`], not over the base.
+fn follow_pool(base: u64, sixteenths: u32, used: u64) -> u64 {
+    let floor = used.saturating_add(FOLLOW_POOL_ROOM + 0xFFFF) & !0xFFFF;
+    follow_budget(base, sixteenths).max(floor).min(base)
+}
+
+/// The card's memory was looked at ([`crate::cardmem`], once a frame):
+/// `budget`, `target` and `used` as the layer goes by them.
+pub(crate) fn follow(budget: u64, target: u64, used: u64) {
+    if !follow_on() {
+        return;
+    }
+    let (Some(t), Some(&(pool, categories))) = (TITLE.get(), BASE.get()) else { return };
+    let now = std::time::Instant::now();
+    let mut f = FOLLOW.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    if f.looked.is_some_and(|at| now.duration_since(at) < FOLLOW_EVERY) {
+        return;
+    }
+    f.looked = Some(now);
+    let over = used > budget.saturating_sub((budget / 32).max(128 << 20));
+    let room = used.saturating_add(FOLLOW_SPARE) < target;
+    f.over_since = if over { f.over_since.or(Some(now)) } else { None };
+    f.room_since = if room { f.room_since.or(Some(now)) } else { None };
+    let since = |at: Option<std::time::Instant>| at.map_or(std::time::Duration::ZERO, |at| now.duration_since(at));
+    let next = follow_step(f.sixteenths, since(f.over_since), since(f.room_since));
+    // SAFETY: the title's counter and budgets, eight bytes each in its
+    // mapped image, as in `lower_budget`; an aligned eight-byte store is
+    // whole to the title's readers.
+    let pool_used = unsafe { (t.used as *const u64).read_volatile() };
+    let pool_next = follow_pool(pool, next, pool_used);
+    if next == f.sixteenths {
+        // The pool's budget follows the use down after a step.
+        if next < 16 {
+            // SAFETY: as above.
+            unsafe { (t.budget as *mut u64).write_volatile(pool_next) };
+        }
+        return;
+    }
+    for (i, &own) in categories.iter().enumerate() {
+        // SAFETY: as above.
+        unsafe { ((t.categories + i * 8) as *mut u64).write_volatile(follow_budget(own, next)) };
+    }
+    // SAFETY: as above.
+    unsafe { (t.budget as *mut u64).write_volatile(pool_next) };
+    tracing::info!(
+        from_sixteenths = f.sixteenths,
+        to_sixteenths = next,
+        pool_budget_mb = pool_next >> 20,
+        pool_used_mb = pool_used >> 20,
+        own_pool_mb = pool >> 20,
+        card_budget_mb = budget >> 20,
+        card_used_mb = used >> 20,
+        "streamed memory: the title's streaming budgets changed with the card memory the system gives (LARP_STREAM_FOLLOW)"
+    );
+    f.sixteenths = next;
+    (f.over_since, f.room_since) = (None, None);
+}
+
+/// The budgets the title runs with (its own, or the launch's lower ones)
+/// are kept for [`follow`]. Called from [`open`] after [`lower_budget`].
+fn keep_base() {
+    let t = title();
+    let mut categories = [0u64; CATEGORIES];
+    for (i, c) in categories.iter_mut().enumerate() {
+        // SAFETY: as in `lower_budget`.
+        *c = unsafe { ((t.categories + i * 8) as *const u64).read_volatile() };
+    }
+    // SAFETY: as in `lower_budget`.
+    let pool = unsafe { (t.budget as *const u64).read_volatile() };
+    if pool != 0 {
+        let _ = BASE.set((pool, categories));
+    }
+}
+
+
 /// The arena `[base, base + len)` was reserved (in place of
 /// `xmem_pager_init`): hand-outs come from it from now on.
 pub fn open(base: usize, len: usize) {
@@ -235,6 +379,7 @@ pub fn open(base: usize, len: usize) {
     ARENA[1].store(pages as usize * PAGE, Relaxed);
     *state() = Some(State::new(base, pages));
     lower_budget();
+    keep_base();
     tracing::debug!(
         base = format_args!("{base:#x}"),
         len = format_args!("{:#x}", pages as usize * PAGE),
@@ -1060,4 +1205,40 @@ pub(crate) fn line(frames: f64) {
         mb(crate::mips::given_up_bytes()),
         BREACHES.load(Relaxed),
     );
+}
+
+#[cfg(test)]
+mod follow_tests {
+    use super::*;
+    use std::time::Duration;
+
+    #[test]
+    fn budgets_step_down_at_the_budget_and_back_with_room() {
+        let (none, over, room) = (Duration::ZERO, FOLLOW_OVER, FOLLOW_ROOM);
+        assert_eq!(follow_step(16, none, none), 16);
+        assert_eq!(follow_step(16, over - Duration::from_millis(1), none), 16);
+        assert_eq!(follow_step(16, over, none), 15);
+        assert_eq!(follow_step(FOLLOW_LEAST, over, none), FOLLOW_LEAST);
+        assert_eq!(follow_step(12, none, room), 13);
+        assert_eq!(follow_step(16, none, room), 16);
+        // At the budget wins over room (both cannot hold, but the order is fixed).
+        assert_eq!(follow_step(12, over, room), 11);
+    }
+
+    #[test]
+    fn budgets_are_64k_multiples_within_the_base() {
+        let base = (4096 << 20) + 0x1_0000;
+        assert_eq!(follow_budget(base, 16), base);
+        for s in FOLLOW_LEAST..=16 {
+            let b = follow_budget(base, s);
+            assert_eq!(b & 0xFFFF, 0);
+            assert!(b <= base && b >= base / 2 - 0x1_0000);
+        }
+        // The pool's budget stays over the use, and never over the base.
+        assert_eq!(follow_pool(base, 8, 0), follow_budget(base, 8));
+        let used = 3000 << 20;
+        let p = follow_pool(base, 8, used);
+        assert!(p >= used + FOLLOW_POOL_ROOM && p & 0xFFFF == 0 && p <= base);
+        assert_eq!(follow_pool(base, 8, base), base);
+    }
 }

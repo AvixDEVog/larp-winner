@@ -311,6 +311,10 @@ fn look() -> (Option<Figures>, u64) {
         OVER_BUDGET.fetch_add(1, Relaxed);
         OVER_BUDGET_MOST.fetch_max(f.used - f.budget, Relaxed);
     }
+    // `LARP_STREAM_FOLLOW`: the title's streaming budgets follow these figures.
+    if let Some(f) = &l.figures {
+        crate::pager::follow(f.budget, f.target(), f.used);
+    }
     // `LARP_PLACE_LINE`: the same must-be-zero, counted apart.
     if let Some(f) = &l.figures {
         placeline::looked(f);

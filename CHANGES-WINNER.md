@@ -23,6 +23,9 @@ itself as an answer, and asks again after a wrong answer instead of closing.
 ## Optional, off unless set
 
 - `LARP_UI_PLANE=on`: with frame generation, the HUD and minimap in their own 4K layer.
+- `LARP_STREAM_FOLLOW=1` (new after 1.0.0): the game's own streaming budgets follow the video memory
+  Windows gives, a sixteenth at a time, down to half; for playing beside a program that holds part
+  of the card. Unit-tested, not yet run in game.
 - `LARP_SWAP_BUFFERS=2..4`, `LARP_LEGACY_MUL=near|plain`: tried, no measurable gain.
 - `LARP_FILE_PATCH_DIR=<folder>`: serves replaced pieces of the game's archives from a folder.
 - A `native` Cargo profile (the builder's own CPU): not for sharing, not used for this exe.
