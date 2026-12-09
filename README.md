@@ -69,7 +69,8 @@ Copy `src\target\release\larp.exe` over `bin\larp.exe`.
 
 ## Mods
 
-None in this package: it is the main build only. A separate drag-and-drop mods folder comes later.
+The main build has none. Optional mods are in `mods\`, each a folder you drag into `bin\`;
+`mods\README.md` has the steps. The first one is Open Interiors (needs VISE, which is not included).
 
 ## Licence and credits
 
