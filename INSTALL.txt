@@ -2,7 +2,6 @@ larp-winner 1.1.0: install
 
 WHAT IS IN THIS ZIP
   bin\           the build (larp.exe and what it needs)
-  mods\          optional mods; nothing in it is active until you copy it into bin\
   play.cmd, configure.cmd and the other launchers
   README.md      what the build changes and how it was tested
   README.txt     the base build's guide: options, keys, troubleshooting
@@ -15,7 +14,6 @@ REQUIREMENTS
   - Free disk space for the shader cache: about 15 GB on the build PC, plus about as much
     again that the NVIDIA driver keeps for itself.
   - Built and played on 32 GB of memory with a 16 GB card. Less was not tried.
-  - For the mods only: VISE 0.3.1, a third-party script loader. It is not in this zip.
 
 INSTALL THE BUILD
   1. Unpack the zip anywhere. A short path without special characters is safest.
@@ -27,17 +25,9 @@ INSTALL THE BUILD
   compile screen. Later starts load them.
   F10 in game opens the settings. play-safe.cmd starts with every larp-winner switch off.
 
-INSTALL A MOD (optional)
-  open-interiors: unlocks doors and story-locked places, teleports to interiors.
-  1. Install VISE 0.3.1 into bin\ by its own instructions and check that its menu opens in
-     game (F4 or Insert).
-  2. Close the game.
-  3. Drag the scripts folder from mods\open-interiors\ into bin\. If Windows asks, merge
-     the folders. Nothing of VISE's is replaced.
-  4. Start the game. VISE menu > Extensions > Open Access.
-  Use a separate save while it is on: it changes what the story allows.
-  Remove it: delete bin\scripts\open_access.luau and bin\scripts\lib\open_access_*.luau.
-  mods\README.md has the details and what was and was not checked.
+MODS
+  The build has none. Optional mods and their instructions are in their own repository:
+  https://github.com/AvixWinner/larp-winner-mods
 
 IF SOMETHING IS WRONG
   - Windows Defender may flag larp.exe (it flagged the base build's exe too on the build PC).
