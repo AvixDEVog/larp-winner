@@ -98,6 +98,8 @@ struct Ledger {
     /// [`PROBE`]'s times in ms, until it has judged.
     probe: Vec<u32>,
     probed: bool,
+    /// Probes that came out slow so far ([`verdict`]).
+    slow_probes: u32,
 }
 
 static LEDGER: OnceLock<Mutex<Option<Ledger>>> = OnceLock::new();
@@ -135,7 +137,7 @@ fn open() -> Option<Ledger> {
     let header = format!("# exe {exe}, driver {driver:#x}");
     let probed = names.is_empty();
     let mut ledger =
-        Ledger { read: names.len(), names, out, unflushed: 0, path, header, probe: Vec::with_capacity(PROBE), probed };
+        Ledger { read: names.len(), names, out, unflushed: 0, path, header, probe: Vec::with_capacity(PROBE), probed, slow_probes: 0 };
     if fresh {
         if let Some(out) = ledger.out.as_mut() {
             let _ = writeln!(out, "{}", ledger.header);
@@ -212,16 +214,30 @@ pub(crate) fn created(name: &str, filling: bool, from_blob: Option<Duration>) {
 /// is [`SLOW`] or more the driver no longer has what the ledger says, and
 /// the ledger is emptied (in memory and on disk) for this start to fill.
 fn judge(l: &mut Ledger) {
-    l.probed = true;
     l.probe.sort_unstable();
     let median = l.probe[l.probe.len() / 2];
-    if u128::from(median) < SLOW.as_millis() {
-        tracing::info!(median_ms = median, of = l.probe.len(), "LARP_DRIVER_FILL: the driver's cache has the ledger's pipelines");
-        return;
+    let of = l.probe.len();
+    l.probe.clear();
+    match verdict(median, l.slow_probes) {
+        Verdict::Has => {
+            l.probed = true;
+            tracing::info!(median_ms = median, of, slow_probes_before = l.slow_probes, "LARP_DRIVER_FILL: the driver's cache has the ledger's pipelines");
+            return;
+        }
+        Verdict::Again => {
+            // larp-winner: one slow probe is not proof. The first creations of a start also pay
+            // for the driver opening its cache (13 GB here on 8 Dec 2026, when a probe of 66 ms
+            // cleared a ledger of 107,494 names though the cache still held every entry, and
+            // 79,912 pipelines were created again during play).
+            l.slow_probes += 1;
+            tracing::info!(median_ms = median, of, slow_probes = l.slow_probes, "LARP_DRIVER_FILL: a probe of creations from blobs of ledger names was slow; probing again before judging");
+            return;
+        }
+        Verdict::Emptied => l.probed = true,
     }
     tracing::warn!(
         median_ms = median,
-        of = l.probe.len(),
+        of,
         names = l.names.len(),
         "LARP_DRIVER_FILL: creations from blobs of ledger names are slow, the driver's cache was emptied; the ledger          is cleared and this start fills again"
     );
@@ -231,6 +247,46 @@ fn judge(l: &mut Ledger) {
         let _ = writeln!(out, "{}", l.header);
     }
     l.unflushed = 0;
+}
+
+/// What a probe says ([`judge`]).
+#[derive(Debug, PartialEq, Clone, Copy)]
+enum Verdict {
+    /// The driver's cache has the ledger's pipelines.
+    Has,
+    /// Slow, but not for the [`SLOW_PROBES`]th time running: probe again.
+    Again,
+    /// Slow [`SLOW_PROBES`] times running: the ledger is cleared.
+    Emptied,
+}
+
+/// Slow probes in a row before the driver's cache counts as emptied.
+const SLOW_PROBES: u32 = 3;
+
+/// The verdict of a probe with `median_ms` after `slow_before` slow ones.
+fn verdict(median_ms: u32, slow_before: u32) -> Verdict {
+    if u128::from(median_ms) < SLOW.as_millis() {
+        Verdict::Has
+    } else if slow_before + 1 < SLOW_PROBES {
+        Verdict::Again
+    } else {
+        Verdict::Emptied
+    }
+}
+
+#[cfg(test)]
+mod verdict_tests {
+    use super::*;
+
+    #[test]
+    fn one_slow_probe_does_not_clear_the_ledger() {
+        let slow = SLOW.as_millis() as u32;
+        assert_eq!(verdict(0, 0), Verdict::Has);
+        assert_eq!(verdict(slow - 1, 2), Verdict::Has);
+        assert_eq!(verdict(slow, 0), Verdict::Again);
+        assert_eq!(verdict(66, 1), Verdict::Again);
+        assert_eq!(verdict(66, SLOW_PROBES - 1), Verdict::Emptied);
+    }
 }
 
 /// Writes what the ledger holds unwritten (the sweep's save and the end).

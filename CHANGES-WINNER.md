@@ -23,6 +23,10 @@ itself as an answer, and asks again after a wrong answer instead of closing.
 After 1.0.0: the log says every 5 s how busy the card is by Windows' own count, for this process by
 engine kind and for other programs (`LARP_CARD_BUSY=0` turns it off). One thread, nothing on a frame's path.
 
+After 1.0.0, fixed: `LARP_DRIVER_FILL` judged the driver's cache emptied from one slow probe at a
+start and then created every saved pipeline again during play (seen once: 79,912 pipelines, though
+the cache still held every entry). It now takes three slow probes in a row. Unit-tested.
+
 ## Optional, off unless set
 
 - `LARP_UI_PLANE=on`: with frame generation, the HUD and minimap in their own 4K layer.
