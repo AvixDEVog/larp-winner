@@ -1,0 +1,115 @@
+# LARP Winner: custom features and where they live
+
+This is the list of what LARP Winner adds to or changes in the GIMZZY V4.0.4 source it started from.
+**Everything here is to be preserved.** When code from anywhere else is brought in, check it against
+the "Changed files" table first.
+
+Paths are relative to `src\`. `CHANGES-WINNER.md` has how each was checked.
+
+## How to see the exact difference
+
+The working source repository's first commit is GIMZZY V4.0.4 as shipped. There,
+`git diff --ignore-cr-at-eol <first commit>` shows every LARP Winner change and nothing else.
+
+## Features
+
+### Shader pipelines and stutter
+
+| Feature | Switch (default here) | Files |
+|---|---|---|
+| **Driver-cache fill**: every saved pipeline is created once at the start so the NVIDIA driver's own per-exe cache holds it; a ledger per exe and driver makes it a one-time cost; three slow probes in a row are needed before the ledger is judged stale | `LARP_DRIVER_FILL=1` (on) | `crates/larp-gpu/src/pipeline/fill.rs` (new), hooks in `pipeline/blobs.rs` |
+| **Urgent help and grace**: idle pipeline makers take urgent first-draw jobs; a draw whose pipeline has a saved blob waits up to 8 ms a frame for it before being left out | `LARP_URGENT_HELP=1`, `LARP_ASYNC_GRACE=8` (on) | `crates/larp-gpu/src/pipeline/make/popin.rs` (new), `pipeline/make.rs`, `pipeline/make/first.rs` |
+| **Asynchronous making and urgent threads on by default** (the code is the base's; off there) | `LARP_COMPILE_ASYNC=1`, `LARP_URGENT_THREADS=1`, `LARP_KEEP_SIBLINGS=1` | `bin/extra-env.txt` |
+| **Fixed sampler order on by default** (the code came with the base, off there) | `LARP_SAMPLER_ORDER=1` | `bin/extra-env.txt`, `crates/larp-gpu/src/pipeline/samplers.rs` |
+
+### Picture
+
+| Feature | Switch | Files |
+|---|---|---|
+| **Anisotropic filtering floor** for the game's five anisotropic samplers; changed pipelines get their own saved-blob names so the cache without the switch stays valid | `LARP_ANISOTROPY=<2..16>` (off) | `crates/larp-gpu/src/sampler.rs`, `pipeline/samplers.rs`, `pipeline/host.rs` |
+| **Speckle filter keeps colours**: a cleaned bright pixel takes its brightest neighbour | in the exe | `crates/larp-gpu/src/planes.rs` |
+| **Texture slot written during a streamed load is filled** by the step that sends the texture's first levels | in the exe; `LARP_CREATION_SLOTS=0` turns it off | `crates/larp-gpu/src/texevents.rs`, `descriptor.rs` |
+| **Frame generation is not cycled off and on** while another window has focus | in the exe | `crates/larp-gpu/src/dlssfg.rs` |
+| **Graphics levels `performance` and `low`** beside `default` and `ultra` | `graphics` setting, `LARP_GRAPHICS` | `crates/larp-game/src/settings.rs`, `crates/larp-hle/src/settings.rs` |
+
+### Memory and streaming
+
+| Feature | Switch | Files |
+|---|---|---|
+| **Streaming budgets follow the video memory budget**: a sixteenth down after 8 s near the budget, a sixteenth back after 45 s with 2 GB spare, never under half | `LARP_STREAM_FOLLOW=1` (off) | `crates/larp-gpu/src/pager.rs`, `cardmem.rs` |
+
+### Measurement
+
+| Feature | Switch | Files |
+|---|---|---|
+| **Card and thread load line** every 5 s: card busy by Windows' count for this process and for others; the threads using most of a core | on; `LARP_CARD_BUSY=0` turns it off | `crates/larp-gpu/src/cardbusy.rs` (new), `stallstacks.rs` (`thread_times`, `thread_label`) |
+| **The game's own value of every known setting** is logged at the first apply | in the exe | `crates/larp-hle/src/settings.rs` |
+| **Version line** in the log | in the exe | `apps/larp/src/main.rs` |
+
+### Processor-side fixes
+
+| Feature | Files |
+|---|---|
+| Freed-slot cursor keeps a stamped prefix instead of rescanning | `crates/larp-gpu/src/slotfree.rs` |
+| Write-watch gap scan and binary search | `crates/larp-gpu/src/watch.rs` |
+| Half-size FFT convolver for audio | `crates/larp-hle/src/modules/dsp.rs` |
+| Multiply rule switch in the shader translator (`LARP_LEGACY_MUL=exact\|near\|plain`; `exact` is the default and the only one in use) | `crates/larp-shader/src/emit/mod.rs`, `emit/lower.rs`, `lib.rs` |
+
+### Modding hooks
+
+| Feature | Switch | Files |
+|---|---|---|
+| **Archive piece patches**: replaced pieces of the game's archives served from a folder (`<archive>@<hex offset>.bin`, `.key`, `.z`), with a log of what was asked for | `LARP_FILE_PATCH_DIR`, `LARP_FILE_PATCH_LOG` | `crates/larp-hle/src/modules/dstorage/patch.rs` (new), `dstorage.rs`, `files.rs` |
+
+### Package
+
+| Feature | Files |
+|---|---|
+| `configure.cmd` accepts a dragged folder or the game's exe and asks again after a wrong answer | `bin/configure.ps1` |
+| `INSTALL.txt`, `CHANGES-WINNER.md`, `COPYRIGHT-WINNER.txt`, this set of documents | repository root |
+| A `native` Cargo profile (builder's own CPU; not used for released exes) | `src/Cargo.toml` |
+
+## Changed files (check these before bringing in outside code)
+
+New files: `crates/larp-gpu/src/cardbusy.rs`, `crates/larp-gpu/src/pipeline/fill.rs`,
+`crates/larp-gpu/src/pipeline/make/popin.rs`, `crates/larp-hle/src/modules/dstorage/patch.rs`.
+
+Changed files, by how much was changed (lines added, ignoring line endings):
+
+| File | Lines added |
+|---|---|
+| `crates/larp-hle/src/modules/dsp.rs` | 401 |
+| `crates/larp-gpu/src/pager.rs` | 181 |
+| `crates/larp-gpu/src/texevents.rs` | 173 |
+| `crates/larp-gpu/src/watch.rs` | 161 |
+| `crates/larp-hle/src/settings.rs` | 133 |
+| `crates/larp-gpu/src/slotfree.rs` | 104 |
+| `crates/larp-gpu/src/pipeline/make/first.rs` | 103 |
+| `crates/larp-shader/src/emit/lower.rs` | 101 |
+| `crates/larp-hle/src/modules/files.rs` | 69 |
+| `crates/larp-gpu/src/sampler.rs` | 55 |
+| `crates/larp-gpu/src/pipeline/samplers.rs` | 47 |
+| `crates/larp-shader/src/emit/mod.rs` | 46 |
+| `crates/larp-gpu/src/pipeline/make.rs` | 44 |
+| `crates/larp-gpu/src/planes.rs` | 33 |
+| `crates/larp-gpu/src/host.rs` | 32 |
+| `crates/larp-hle/src/modules/dstorage.rs` | 30 |
+| `crates/larp-gpu/src/stallstacks.rs` | 29 |
+| `crates/larp-gpu/src/dlssfg.rs` | 20 |
+| `crates/larp-gpu/src/pipeline/blobs.rs` | 19 |
+| `crates/larp-gpu/src/descriptor.rs` | 11 |
+| `Cargo.toml` | 9 |
+| `apps/larp/src/display_mode.rs`, `hooks.rs`, `main.rs` | 18 together |
+| `crates/larp-gpu/src/cardmem.rs`, `pipeline.rs`, `pipeline/host.rs`, `lib.rs`, `crates/larp-game/src/settings.rs`, `crates/larp-shader/src/lib.rs` | 11 together |
+
+This table is as of exe `6DE47C3F` (9 December 2026). Update it when a file joins or leaves the list.
+
+## What the base already had and LARP Winner builds on
+
+So nobody rebuilds these: asynchronous pipeline making with urgent, requested and queued lanes; the
+start-up warm from lists of past runs; persistent caches of translated shaders and of the driver's
+pipeline blobs, each entry checked by a hash and replaced when damaged or refused; the F9 panel (game
+and generated fps, frame-time bars, 1 % and 0.1 % lows over a minute, video memory by pool, pipelines
+made and compiling); the F10 settings menu; the video-memory target with kept-mip trimming; the
+frame clock, Reflex and the frame-generation pacer; core placement that knows X3D and hybrid CPUs.
+`ROADMAP.md` says what each of these still lacks.

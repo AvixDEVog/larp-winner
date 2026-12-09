@@ -1,2 +1,7 @@
 # Stored byte for byte: no line-ending conversion (the .cmd files need CRLF as they are).
 * -text
+# Project documents for development: not part of a release archive
+CLAUDE.md export-ignore
+ROADMAP.md export-ignore
+CUSTOM_FEATURES.md export-ignore
+PERFORMANCE.md export-ignore

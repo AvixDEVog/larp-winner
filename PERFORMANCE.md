@@ -1,0 +1,97 @@
+# Performance: what is known, and how a change is judged
+
+Every number here was measured on the one build PC: Ryzen 7 9800X3D, RTX 5080 16 GB, 32 GB RAM,
+NVIDIA driver 621.47, the game's Xbox Series build 1.0.2.1. Nothing has been measured on another
+PC, on AMD or Intel cards, or on a slower machine. Where something was not measured it says so.
+
+## What limits the frame rate
+
+**The graphics card.** In play it is 84 to 97 % busy from the game alone (Windows' own count, logged
+every 5 s), and no processor thread reaches a full core. The layer's own preparation is 2 to 8 ms of
+a frame on the processor and is not what the frame waits for.
+
+Card time by stage, from the layer's `LARP_CARD_TIMES=all` report:
+
+| Stage | 4K output, 1920x1088 render, no frame generation | 1440p output, 1280x720 render, frame generation 2x: heavy places (under 36 fps) | same, light places (45 to 57 fps) |
+|---|---|---|---|
+| Compute shaders | 12.5 ms | 9.5 ms | 6.7 ms |
+| Mesh draws (geometry) | 5.8 ms | 9.5 ms | 3.0 ms |
+| Other draws | 2.7 ms | 1.7 ms | 1.6 ms |
+| The layer's own work, DLSS included | 4.4 ms | 2.6 ms | 1.6 ms |
+| Ray traces | 1.8 ms | 0.7 ms | 0.4 ms |
+| Card work in a frame | 27.7 ms | 24.4 ms | 13.6 ms |
+
+What that says:
+
+- **Compute is a long tail, not a hot spot.** At 4K it was 3,023 dispatches a frame over 1,183
+  programs; the heaviest took 0.44 ms and the top 50 together 6.0 ms. There is no single shader to fix.
+- **Heavy places are heavy in geometry.** Mesh draw time triples between light and heavy places;
+  compute grows by less than half. Frame rate follows draws a frame (correlation about -0.85): 26 to
+  31 fps at 14,000 draws, 48 at 5,800, 60 at 3,300.
+- **Idle card time between lists** is 2.6 ms a frame at 4K, of which 1.3 ms is the report's own
+  read-backs. With frame generation on, the generated frames' work is in those gaps too, so they
+  are not all idle.
+
+Tried and found to give nothing or to lose: a second present queue with frame generation (lost a
+fifth of the frame rate: Reflex slept 18 to 24 ms before each tick), a build for the builder's own
+CPU (+1 %, noise), more swap buffers, the "plain" and "near" multiply rules in the shader
+translator, a screening patch of the game's visual settings (-1.7 % card time), and medium levels of
+volumetrics, global illumination, tessellation, shadows and variable-rate shading (all inside the
+run-to-run noise of about 2 fps).
+
+What did move the frame rate, each at a cost the owner chooses: DLSS ultra performance (34 to 43),
+reduced ray tracing (34 to 38.5), frame generation (multiplies what is shown; costs about 4 % of
+the game's own rate).
+
+## What causes freezes
+
+Before the changes, real sessions had 1.1 to 1.8 freezes of 120 ms or more a minute, the longest 1
+to 4.9 s. Eight in ten had a game thread waiting for a shader pipeline. The root cause on NVIDIA: a
+pipeline created from its saved blob is quick only if the driver's own per-exe cache also holds it.
+The driver-cache fill, kept siblings, asynchronous making and urgent threads (see
+`CUSTOM_FEATURES.md`) removed these; later sessions show no in-play frame over 120 ms from this cause.
+
+Still seen: a brand-new pipeline nobody has drawn before costs a 1 to 5 s driver compile once (the
+draw is left out meanwhile, not the frame). Freezes of 4.6 to 6 s coincided with Windows trimming
+the game's memory when free RAM fell under about 2.4 GB: the game holds about 16 GB and commits 31
+GB on a 32 GB PC.
+
+## Memory
+
+- Video memory: 12.5 to 13 GB used of a budget that Windows moves between 12.4 and 15.2 GB; about
+  1.5 GB spills to shared memory in long sessions. Other programs on the card (an overlay held about
+  2.5 GB) lower the budget and the frame rate with it.
+- A leak check has not been done: there is no run long enough with memory logged at fixed points.
+
+## Regression checklist
+
+A change is compared with the previous stable build (`main`) on the same day, same save, same
+settings. Runs hours apart are not comparable: the base moved from 32.6 to 37.6 fps over one night
+as the video memory budget changed.
+
+| What | How it is measured | Tool |
+|---|---|---|
+| Average fps | Bench lap (the port's built-in drive loop) or a play session's frame lines | bench harness; `play.log` |
+| 1 % and 0.1 % low fps | From per-frame times (`LARP_FRAME_CSV` / the bench's `frames.csv`) | not yet a script of its own: see `ROADMAP.md` |
+| Frame-time consistency | 99th percentile and worst frame of the lap | bench score |
+| Pipeline stalls | Count of frames that waited for a pipeline; freezes of 120 ms and more | `play.log` stall lines, the stutter script |
+| Video memory and RAM | The layer's memory lines and the card-busy line in the log | `play.log` |
+| Memory leaks | Memory at the same place at the start and end of a long session | manual; not yet done |
+| Stability | Crash dumps and `crashes.log` in the data folder; device-removed lines | `play.log` |
+| Picture | A person looks: shadows, objects missing or wrong, colours | manual play |
+| Existing features | Every "on by default" row of `CUSTOM_FEATURES.md` still logs its start line | `play.log` |
+
+Rules for reporting:
+
+- Give the run, the build (first 8 hex digits of the exe's SHA-256) and the settings with every number.
+- Two runs at least for a comparison; say what the noise was.
+- "Unit-tested" and "compiles" are not performance results. Say **needs a play session** when that is
+  what is missing.
+
+## Needs manual play testing right now
+
+- Speckle filter colour change: does it remove the rainbow edges reported on water?
+- `LARP_ANISOTROPY=16`: sharper ground at flat angles with no visible cost?
+- `LARP_EVEN_PACING=1`: less judder at the cap with frame generation?
+- Graphics levels `performance` and `low`: frame rate gained, and how each lowered setting looks.
+- `LARP_STREAM_FOLLOW=1`: behaviour beside a program that holds video memory.
