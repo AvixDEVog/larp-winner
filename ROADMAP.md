@@ -97,7 +97,8 @@ not left in.
 ## 5. Open issues
 
 - From the 1.6.0 work, not done: our own compile of the six shader model 6.10 replacement
-  shaders (needs dxc 1.10; GIMZZY's compiled files are used), VODKA's compute-queue, lock-free and one-list submit work (measured there on a 6-core CPU at 720p; this
+  shaders (needs dxc 1.10; GIMZZY's compiled files are shipped, and stay unused until a driver
+  reports shader model 6.10: not the case with driver 621.47 on the build PC), VODKA's compute-queue, lock-free and one-list submit work (measured there on a 6-core CPU at 720p; this
   PC is limited by the card at 1440p).
 - The dashboard test `shown_it_is_made_from_the_counters_and_hidden_it_lets_go` fails when run
   with the other tests and passes alone (a counter another test leaves set); since 1.5.2.

@@ -90,7 +90,10 @@ Added the same evening on the owner's word (exe `0500A37F`):
 - **Agility SDK 1.621** (`bin\D3D12`, Microsoft's files as GIMZZY 4.5.2's package ships them) and
   six replacement shaders compiled at shader model 6.10 (`bin\shader-replace\6_10`, GIMZZY's
   compiled files; this source cannot compile them without dxc 1.10). The newer runtime makes the
-  first start build every shader pipeline again.
+  first start build every shader pipeline again (about 10 minutes at the menu on the build PC).
+  **On the build PC (RTX 5080, driver 621.47) the device does not report shader model 6.10**
+  (log: `shader model 6.10 ... supported=false replacements_at_6_10=6`), so the six files are
+  found and not used there; the 6.6 files do the work as before.
 
 Checked: **measured**. Two valid laps at 50.4 and 49.2 fps (medians 18.90 and 19.55 ms, 1 % low 30.6
 and 30.3 fps, 88 and 101 frames over 33.3 ms) against 47.7 and 49.2 before these four (1 % low 26.6
