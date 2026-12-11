@@ -3,9 +3,9 @@
 # -Intro, which keeps the game's intro video.
 #
 # The game's folder is read from game-dir.txt (configure.cmd writes it), the frame-rate cap and the
-# stream budget from options.ini, both in the package's folder, at each launch. The shader cache, the
-# game's saves and settings, and the log stay there too: cache\, data\, logs\play.log (written anew at
-# each launch).
+# stream budget from options.ini, both in the package's folder, at each launch. The game's saves and
+# settings and the log are in %APPDATA%\GimzzyLarp (data\, logs\play.log, written anew at each launch);
+# the shader cache is where configure.cmd or change-cache.cmd put it.
 param([switch]$Intro, [switch]$SeriesS, [string]$Resolution, [switch]$ChooseCache, [switch]$Diag, [switch]$Safe)
 $ErrorActionPreference = 'Stop'
 $bin = $PSScriptRoot
@@ -133,8 +133,16 @@ if ($Diag -or $opt['detailed_log'] -eq 'on') {
 $env:LARP_DLSS_PATH = Join-Path $bin 'dlss'
 $env:LARP_FSR_PATH = Join-Path $bin 'fsr'
 # MFG Unlocker (someone else's mod, not included): used if you put it at bin\mfg\MFGUnlocker.dll.
-$mfg = Join-Path $bin 'mfg\MFGUnlocker.dll'
-if (Test-Path $mfg) {
+# Also taken from bin\ or the package's folder, where it is easily dropped by mistake.
+$mfg = @((Join-Path $bin 'mfg\MFGUnlocker.dll'), (Join-Path $here 'mfg\MFGUnlocker.dll'), (Join-Path $bin 'MFGUnlocker.dll'), (Join-Path $here 'MFGUnlocker.dll')) |
+    Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+if (-not $mfg) {
+    Write-Host "MFG Unlocker: not installed (optional; someone else's mod, not in this package)."
+    Write-Host "  It gives DLSS frame generation on RTX 20/30 cards and 3x and up on RTX 40. To add it, copy"
+    Write-Host "  MFGUnlocker.dll from your GIMZZY folder's bin\mfg (or github.com/dashdogy/MFG-Unlocker) to:"
+    Write-Host "  $(Join-Path $bin 'mfg\MFGUnlocker.dll')"
+} else {
+    Write-Host "MFG Unlocker: found ($mfg). In F10 set Frame generator to dlss, then Frame generation to 3x or more."
     $env:LARP_MFG_UNLOCKER_DLL = $mfg
     # The mod's own Backspace menu is taken away: its key becomes F24 (135), which keyboards lack.
     # Frame generation is set in the F10 menu. The mod keeps this file beside larp.exe.

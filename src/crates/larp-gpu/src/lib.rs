@@ -115,6 +115,10 @@ pub mod pipeline;
 mod postfx;
 mod skodar;
 mod hostcaps;
+/// LARP Winner: the settings menu's line for Ray tracing where the card cannot trace rays.
+pub fn ray_tracing_status() -> String {
+    hostcaps::ray_tracing_status()
+}
 mod tdr;
 pub mod vendor;
 mod primitive;

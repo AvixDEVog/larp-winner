@@ -1,4 +1,4 @@
-larp-winner 1.5.0: install
+larp-winner 1.5.1: install
 
 WHAT IS IN THIS ZIP
   bin\           the build (larp.exe and what it needs)
@@ -24,6 +24,30 @@ INSTALL THE BUILD
   The first start compiles every shader pipeline. That takes long, once. Leave it at the
   compile screen. Later starts load them.
   F10 in game opens the settings, F9 the performance dashboard (press again for its rendering view, again for its small view, again to hide). play-safe.cmd starts with every larp-winner switch off.
+
+FRAME GENERATION 3X AND UP, OR ON RTX 20/30 CARDS (MFG UNLOCKER)
+  GIMZZY's package carries someone else's mod, MFG Unlocker (github.com/dashdogy/MFG-Unlocker).
+  This package does not, so without this step frame generation is DLSS 2x on RTX 40, and FSR 2x
+  on RTX 20 and 30:
+  1. Make the folder bin\mfg in this package.
+  2. Copy MFGUnlocker.dll into it, from your GIMZZY folder's bin\mfg or from the mod's releases.
+  3. Start the game. The start window says "MFG Unlocker: found". In F10 set Frame generator
+     to dlss, then Frame generation to 3x or more.
+  RTX 50 cards do not need it. Whether it works on a given card is the mod's matter; it was
+  never tried with this build on an RTX 20, 30 or 40.
+
+CONTROLLERS
+  Xbox pads, the DualShock 4 and the DualSense work (through SDL3, in bin\). From 1.5.1 the
+  game follows the pad you last touched. Before, a second device that Windows lists as a pad
+  (flight stick, pedals, wheel, a virtual pad) could hold the sticks: the character walked in
+  circles and your own pad did nothing. If the game still moves by itself, unplug other game
+  devices and close DS4Windows or Steam Input remapping for this game.
+
+DARK ROOMS, NO LIGHT FROM LAMPS OR HEADLIGHTS
+  The start window prints "WARNING ... reports no ray tracing tier 1.1" when the card or its
+  driver offers no ray tracing; the game's lamps and room lighting need it. Reinstall the
+  graphics driver with "clean installation", close overlays, do not play over remote desktop.
+  A card without hardware ray tracing cannot light them with this build.
 
 MODS
   The build has none. Mods are separate, one repository each. Open All Interiors:

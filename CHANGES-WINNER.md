@@ -122,3 +122,12 @@ Found and not fixed: compute shader `eae3498e6553afa8` needs 64-lane waves (see 
 How it was checked: unit tests (larp-gpu overlay, pipeline, pager and shadow sets 69 passed;
 larp-game 60; larp-hle 106), and the refused shader reproduced with the offline translator. Nothing
 of it has been seen in game, and no frame rate was measured for it.
+
+## After 1.5.0 (exe 26F3D5BE, names itself 1.5.1; not released)
+
+| Change | Switch | Checked |
+|---|---|---|
+| The title's pad is the host pad last moved, not a join of all of them: a device resting off centre no longer holds the sticks | in the exe; `LARP_PAD_MERGE=1` joins as before | unit tests; one start on the build PC with no pad connected |
+| MFG Unlocker is also found in `bin\` and the package folder; the start window says whether it is installed; the F10 line is short | in the exe and `bin\launch.ps1` | unit; one start on the build PC loaded it from `bin\mfg` |
+| A card that reports no ray tracing tier 1.1 is named in the start window and in F10 > Ray tracing | in the exe | builds; cannot show on the build PC |
+| The start menu says the screen-size default is the sharpest and names 2560x1440 for more frames | `bin\menu.ps1` | parse only |

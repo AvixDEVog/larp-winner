@@ -112,10 +112,12 @@ fn now_status() -> String {
     match START.get() {
         None => String::new(),
         Some(Start::Off) => "Off: not loaded in this run.".to_owned(),
-        Some(Start::Missing(at)) => format!(
-            "Not there: put MFGUnlocker.dll from its releases (github.com/dashdogy/MFG-Unlocker) at {}, then start again.",
-            at.display()
-        ),
+        // LARP Winner: the place first and short (the menu's line cut the path off), the
+        // source after it.
+        Some(Start::Missing(_)) => {
+            "Not installed. Put MFGUnlocker.dll in bin\\mfg (make the folder), restart. From GIMZZY's bin\\mfg or github.com/dashdogy/MFG-Unlocker."
+                .to_owned()
+        }
         Some(Start::Loaded(dll)) if !crate::streamline::active() => format!(
             "Loaded ({}), but Streamline is not set up ({}): it has nothing to work through.",
             dll.display(),
@@ -146,10 +148,17 @@ fn find() -> Option<PathBuf> {
         return named.is_file().then_some(named);
     }
     let dir = exe_dir()?;
-    [Some(dir.join("mfg").join(DLL)), dir.parent().map(|up| up.join("mfg").join(DLL))]
-        .into_iter()
-        .flatten()
-        .find(|p| p.is_file())
+    // LARP Winner: also where a player is likely to drop it: beside the program, or in the
+    // package's own folder.
+    [
+        Some(dir.join("mfg").join(DLL)),
+        dir.parent().map(|up| up.join("mfg").join(DLL)),
+        Some(dir.join(DLL)),
+        dir.parent().map(|up| up.join(DLL)),
+    ]
+    .into_iter()
+    .flatten()
+    .find(|p| p.is_file())
 }
 
 /// Loads it for good; Windows' error code if not.

@@ -260,6 +260,83 @@ fn merged(pads: &[Option<PadState>; PADS]) -> PadState {
     all
 }
 
+/// LARP Winner: which of the host's pads the player is using. The title has
+/// one pad, and [`merged`] gives each stick to the host pad pushed furthest:
+/// a device Windows lists as a pad whose axes rest off centre (flight
+/// stick, pedals, wheel, a virtual pad, a worn stick) then holds the
+/// title's sticks for good, the character walks in circles and the pad in
+/// the player's hands does nothing. Here the title's pad is the host pad
+/// last *moved*: a button changed, or a stick or trigger gone a tenth and a
+/// half from where it was when it last counted. A pad that only sits where
+/// it is, however far off centre, never counts, and until one moves the
+/// title's pad is at rest. `LARP_PAD_MERGE=1` joins them as before.
+#[derive(Default)]
+struct ActivePad {
+    slot: Option<usize>,
+    /// Each slot's state when it last counted as moved (or first showed).
+    seen: [Option<PadState>; PADS],
+    said: u32,
+}
+
+/// How far a stick or trigger goes before the pad counts as moved.
+const PAD_MOVE: f32 = 0.15;
+
+impl ActivePad {
+    fn moved(now: &PadState, then: &PadState) -> bool {
+        let pairs = [
+            (now.left_trigger, then.left_trigger),
+            (now.right_trigger, then.right_trigger),
+            (now.left_x, then.left_x),
+            (now.left_y, then.left_y),
+            (now.right_x, then.right_x),
+            (now.right_y, then.right_y),
+        ];
+        now.buttons != then.buttons || pairs.iter().any(|(a, b)| (a - b).abs() > PAD_MOVE)
+    }
+
+    fn pick(&mut self, pads: &[Option<PadState>; PADS]) -> PadState {
+        let mut first_moved = None;
+        let mut active_moved = false;
+        for (slot, pad) in pads.iter().enumerate() {
+            match (pad, self.seen[slot]) {
+                (Some(now), Some(then)) => {
+                    if Self::moved(now, &then) {
+                        self.seen[slot] = Some(*now);
+                        active_moved |= self.slot == Some(slot);
+                        first_moved.get_or_insert(slot);
+                    }
+                }
+                (Some(now), None) => self.seen[slot] = Some(*now),
+                (None, _) => {
+                    self.seen[slot] = None;
+                    if self.slot == Some(slot) {
+                        self.slot = None;
+                    }
+                }
+            }
+        }
+        if let (false, Some(slot)) = (active_moved, first_moved)
+            && self.slot != Some(slot)
+        {
+            self.slot = Some(slot);
+            if self.said < 16 {
+                self.said += 1;
+                let others = pads.iter().flatten().count() - 1;
+                tracing::info!(slot, others, "pad: the title's pad is now this host pad (the one last moved)");
+            }
+        }
+        self.slot.and_then(|slot| pads[slot]).unwrap_or_default()
+    }
+}
+
+/// The host's pads as the title's one: the pad last moved ([`ActivePad`]),
+/// or all of them joined with `LARP_PAD_MERGE=1`.
+fn one_pad(pads: &[Option<PadState>; PADS]) -> PadState {
+    static MERGE: LazyLock<bool> = LazyLock::new(|| std::env::var("LARP_PAD_MERGE").is_ok_and(|v| v == "1"));
+    static ACTIVE: LazyLock<Mutex<ActivePad>> = LazyLock::new(Mutex::default);
+    if *MERGE { merged(pads) } else { lock(&ACTIVE).pick(pads) }
+}
+
 /// A pad with the keyboard's stand-in state on top: its buttons added, and
 /// a trigger or stick the keys drive taking the keys' value while held.
 fn with_keys(pad: PadState, keys: &PadState) -> PadState {
@@ -688,7 +765,7 @@ impl Hub {
         stats::host_pads(&pads, now());
         #[cfg(feature = "diagnostics")]
         let keys = record_keys(keys);
-        let host_pad = merged(&pads);
+        let host_pad = one_pad(&pads);
         padcursor::poll(&host_pad);
         let (mut pad, keys) = held_at_menu(menu_input(host_pad, perf_key(keys)));
         crate::benchfly::pad_hold(&mut pad.buttons, &mut pad.left_y, A); // LARP_DRIVE_BENCH's presses (off: one load)
@@ -1582,6 +1659,42 @@ mod host {
     #[cfg(test)]
     mod tests {
         use super::*;
+
+        #[test]
+        fn a_pad_resting_off_centre_never_takes_the_sticks() {
+            let stuck = PadState { left_x: -1.0, left_y: 1.0, right_y: 1.0, ..PadState::default() };
+            let rest = PadState::default();
+            let mut active = ActivePad::default();
+            // Both show: neither has moved, the title's pad is at rest.
+            assert_eq!(active.pick(&[Some(stuck), Some(rest), None, None]), rest);
+            // The old join gave the stuck one's sticks.
+            assert_eq!(merged(&[Some(stuck), Some(rest), None, None]).left_x, -1.0);
+            // The player's pad moves: it is the title's, whole, and stays so at rest.
+            let walk = PadState { left_y: 0.6, ..rest };
+            assert_eq!(active.pick(&[Some(stuck), Some(walk), None, None]), walk);
+            assert_eq!(active.pick(&[Some(stuck), Some(rest), None, None]), rest);
+            // The stuck one's jitter does not count; a button on it does.
+            let jitter = PadState { left_x: -0.95, ..stuck };
+            assert_eq!(active.pick(&[Some(jitter), Some(rest), None, None]), rest);
+            let pressed = PadState { buttons: A, ..stuck };
+            assert_eq!(active.pick(&[Some(pressed), Some(rest), None, None]), pressed);
+            // Both move at once: the one in use keeps the title's pad.
+            let both = active.pick(&[Some(stuck), Some(walk), None, None]);
+            assert_eq!(both, stuck);
+            // It goes: the title's pad rests until another moves.
+            assert_eq!(active.pick(&[None, Some(walk), None, None]), rest);
+            assert_eq!(active.pick(&[None, Some(rest), None, None]), rest);
+        }
+
+        #[test]
+        fn one_pad_moves_slowly_and_still_counts() {
+            let mut active = ActivePad::default();
+            let at = |y: f32| [Some(PadState { left_y: y, ..PadState::default() }), None, None, None];
+            assert_eq!(active.pick(&at(0.0)).left_y, 0.0);
+            assert_eq!(active.pick(&at(0.1)).left_y, 0.0);
+            assert_eq!(active.pick(&at(0.2)).left_y, 0.2);
+            assert_eq!(active.pick(&at(0.25)).left_y, 0.25);
+        }
 
         #[test]
         fn key_states_preserve_order_and_virtual_keys() {

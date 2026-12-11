@@ -296,7 +296,8 @@ fn ours_status(target: Target) -> String {
         Target::Exposure => larp_gpu::planes::exposure_status(),
         Target::FrameGenerator => larp_gpu::dlssfg::status(),
         Target::TextureDetail => larp_gpu::cardmem::texture_drop_status(),
-        Target::Field { .. } | Target::OutputSize { .. } | Target::RayTracing | Target::Graphics => String::new(),
+        Target::RayTracing => larp_gpu::ray_tracing_status(),
+        Target::Field { .. } | Target::OutputSize { .. } | Target::Graphics => String::new(),
     }
 }
 

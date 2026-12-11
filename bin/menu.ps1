@@ -30,7 +30,8 @@ $screenDefault = 9
 try {
     $vc = Get-CimInstance Win32_VideoController -ErrorAction Stop | Where-Object { $_.CurrentHorizontalResolution } | Select-Object -First 1
     $own = [array]::IndexOf($sizes, "$($vc.CurrentHorizontalResolution)x$($vc.CurrentVerticalResolution)")
-    if ($own -ge 0) { $screenDefault = $own + 1; Write-Host ""; Write-Host "Your screen is $($sizes[$own])." }
+    if ($own -ge 0) { $screenDefault = $own + 1; Write-Host ""; Write-Host "Your screen is $($sizes[$own]). Enter picks it: the sharpest picture."
+        if ($sizes[$own] -ne '2560x1440' -and $sizes -contains '2560x1440' -and [int]($sizes[$own] -split 'x')[0] -gt 2560) { Write-Host "More frames, softer picture: pick 2560x1440 (versions before 1.5.0 always started there)." } }
 } catch { }
 $size = $sizes[(Read-Choice 'Which resolution?' $sizes $screenDefault)]
 $run = @{ Resolution = $size }

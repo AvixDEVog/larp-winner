@@ -6,7 +6,32 @@ below says how far the evidence goes: **played** (seen in real sessions on the b
 
 ## Unreleased (branch `dev`)
 
-Nothing yet.
+Exe `26F3D5BE`, names itself 1.5.1. From three players' reports on other PCs.
+
+- **The game follows the pad you last touched** (`gameinput.rs`, `ActivePad`). Before, each stick
+  came from whichever host "pad" was pushed furthest, so a device resting off centre (flight
+  stick, pedals, wheel, virtual pad) held the sticks for good: one player's character walked in
+  circles looking up and the real pad did nothing. Now a pad counts only when a button changes or
+  a stick or trigger moves by 0.15; one that only sits off centre never counts.
+  `LARP_PAD_MERGE=1` joins the pads as before. Checked: **unit** (3 new tests). The player's own
+  case is not confirmed: no log from them.
+- **MFG Unlocker: found in more places, and the start window says whether it is installed**
+  (`mfg_unlocker.rs`, `bin\launch.ps1`). The package never carried this mod (GIMZZY's does), so
+  players coming from GIMZZY lost 3x/4x and nothing said why; the F10 line was cut off before the
+  path. The line is short now, `INSTALL.txt` has the step, and the file is also taken from `bin\`
+  or the package folder. Checked: **unit** (launcher parse; exe builds). Not tried on an RTX
+  20/30/40.
+- **No ray tracing is said in the window and in F10 > Ray tracing** (`hostcaps.rs`). One player's
+  RTX 2060 reported ray tracing tier 0.0 (driver 595.79; log of 9 Dec): the build then runs no
+  program that traces rays, and rooms, lamps and headlights are dark. It was only in the log.
+  Checked: **unit** (builds); the warning itself cannot show on the build PC.
+- **The start menu says what its default resolution costs** (`bin\menu.ps1`). On a screen wider
+  than 2560 it adds: "More frames, softer picture: pick 2560x1440 (versions before 1.5.0 always
+  started there)". Why: a player with an RTX 4090 reported 30-45 fps falling to 25-30 after
+  updating, which fits the 1.5.0 default moving from 2560x1440 to the screen's size; not
+  confirmed (no log). Checked: **unit** (parse).
+- `bin\launch.ps1`: the header comment said saves stay in the package folder; they are in
+  `%APPDATA%\GimzzyLarp`.
 
 ## 1.5.0 (9 December 2026)
 

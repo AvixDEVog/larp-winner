@@ -260,6 +260,32 @@ impl Caps {
         for (_, what) in lacks.iter().filter(|(has, _)| !has) {
             tracing::warn!("this card lacks {what}");
         }
+        // LARP Winner: the two that leave the picture visibly wrong are said in the window too.
+        if !self.mesh {
+            println!("WARNING        this graphics card or driver reports no mesh shaders: most of the world will not be drawn");
+        }
+        if self.rt_tier < D3D12_RAYTRACING_TIER_1_1.0 {
+            NO_RAY_TRACING.store(true, std::sync::atomic::Ordering::Relaxed);
+            println!(
+                "WARNING        this graphics card or driver reports no ray tracing tier 1.1 (it reports {}.{}): \
+                 rooms, lamps and headlights will be dark. Reinstall the graphics driver (clean install), close overlays, \
+                 do not play over remote desktop; a card without hardware ray tracing cannot light them",
+                self.rt_tier / 10,
+                self.rt_tier % 10
+            );
+        }
+    }
+}
+
+/// The host device reports less than ray tracing tier 1.1 (set when its features are reported).
+static NO_RAY_TRACING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// LARP Winner: a line for the settings menu's Ray tracing option where the card cannot trace rays.
+pub(crate) fn ray_tracing_status() -> String {
+    if NO_RAY_TRACING.load(std::sync::atomic::Ordering::Relaxed) {
+        "This card or driver reports no ray tracing: rooms, lamps and headlights stay dark at every level. Reinstall the driver (clean install), close overlays.".to_owned()
+    } else {
+        String::new()
     }
 }
 
