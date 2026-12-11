@@ -142,6 +142,12 @@ of it has been seen in game, and no frame rate was measured for it.
 - `crates/larp-game/src/settings.rs`: frame-rate cap 45.
 - `bin/launch.ps1`: options.ini frame_rate 45, 90, 120, 144 accepted.
 
+## After 1.6.1 (exe 787DCD48, names itself 1.6.2, unreleased)
+
+From VODKA 0.5.5 (skuza, GPL-3.0-or-later), 10 December 2026: `LARP_GAME_LANGUAGE` (kernel.rs,
+xpackage.rs), `LARP_HIDE_PIPELINE_BANNER` (pipeline/make.rs), mouse labels for right-stick prompts
+(prompts.rs). Compiled only, not run.
+
 ## After 1.5.2 (exe 0500A37F, names itself 1.6.0, unreleased)
 
 From GIMZZY 4.5.2, merged three-way against the 4.0.4 base (154 files; ours kept where both had

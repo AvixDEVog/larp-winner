@@ -1256,6 +1256,18 @@ fn finished() {
     }
 }
 
+/// `LARP_HIDE_PIPELINE_BANNER`: hides the top-of-screen "Compiling pipelines"
+/// progress banner while keeping startup holding and background compilation intact.
+/// (LARP Winner: from VODKA 0.5.5, skuza, GPL-3.0-or-later, 2026-12-10.)
+fn hide_pipeline_banner() -> bool {
+    static HIDE: OnceLock<bool> = OnceLock::new();
+    *HIDE.get_or_init(|| {
+        std::env::var("LARP_HIDE_PIPELINE_BANNER").ok().is_some_and(|v| {
+            matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "on" | "true" | "yes")
+        })
+    })
+}
+
 /// Starts the thread that shows the queue's progress across the top of
 /// the picture while pipelines are being made, a bar and "made / of" for
 /// the batch since the queue was last empty (while the title is held, and
@@ -1264,7 +1276,8 @@ fn progress() {
     /// A batch smaller than this after the hold is not shown: a handful
     /// made in play would flash the bar.
     const SHOWN_FROM: u64 = 10;
-    let spawned = std::thread::Builder::new().name("larp-pipelines-progress".into()).spawn(|| {
+    let hide_banner = hide_pipeline_banner();
+    let spawned = std::thread::Builder::new().name("larp-pipelines-progress".into()).spawn(move || {
         // What was finished when the batch began, and since when the queue is empty.
         let mut batch_from = FINISHED.load(Ordering::Relaxed);
         let mut empty_since: Option<Instant> = None;
@@ -1298,7 +1311,7 @@ fn progress() {
             } else {
                 empty_since = None;
             }
-            if (hold || of >= SHOWN_FROM) && shown != Some((made, of)) {
+            if !hide_banner && (hold || of >= SHOWN_FROM) && shown != Some((made, of)) {
                 shown = Some((made, of));
                 crate::overlay::show_at_top(progress_panel(made, of));
             }

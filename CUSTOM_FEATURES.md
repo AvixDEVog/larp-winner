@@ -97,6 +97,14 @@ The working source repository's first commit is the V4.0.4 base as shipped. Ther
 - **ReShade loaded from `bin\reshade`** before the device, off with `LARP_RESHADE=0`: `crates/larp-gpu/src/reshade.rs`, its call at the top of `host.rs` `create()`.
 - **Own name** in the window title (`host.rs`), F10 menu (`settings/menu.rs`), panels (`overlay/perf.rs`, `overlay/dash.rs`), `overlay.rs` `RELEASE_VERSION`, the log (`apps/larp/src/main.rs`).
 
+### Taken from VODKA 0.5.5 (1.6.2, compiled only)
+
+- `LARP_GAME_LANGUAGE`: `crates/larp-hle/src/modules/kernel.rs` (`GetUserDefaultLocaleName`,
+  `game_language_override`) and `xpackage.rs` (`user_locale`, slot 0x58).
+- `LARP_HIDE_PIPELINE_BANNER`: `crates/larp-gpu/src/pipeline/make.rs` (`hide_pipeline_banner`).
+- Mouse labels for right-stick prompts: `crates/larp-game/src/prompts.rs`, VODKA 0.5.5's file
+  under our two header lines.
+
 ### Taken from the 4.5.2 base build and VODKA 0.5.4 (1.6.0)
 
 The base moved under us once, on the owner's request: the 4.5.2 base build's code was merged three-way

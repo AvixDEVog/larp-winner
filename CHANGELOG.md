@@ -4,6 +4,24 @@ Newest first. `CHANGES-WINNER.md` has the detail of each change and how it was c
 below says how far the evidence goes: **played** (seen in real sessions on the build PC),
 **measured** (bench laps or session logs), **unit** (unit or compile tests only).
 
+## 1.6.2 (10 December 2026, not released)
+
+Exe `787DCD48`. Three small parts from VODKA 0.5.5 (skuza, GPL-3.0-or-later). **Compiled only: by
+the owner's word nothing was run, not the unit tests and not the game.**
+
+- **Game language**: `LARP_GAME_LANGUAGE=<locale>` in `bin\extra-env.txt` (de-DE, en-US, es-ES,
+  es-MX, fr-FR, it-IT, ko-KR, pl-PL, pt-BR, pt-PT, ru-RU, zh-CN, zh-TW) answers the title's two
+  locale questions (`GetUserDefaultLocaleName`, the runtime's user locale). Unset: Windows's own,
+  as before.
+- **Compile bar hidden on request**: `LARP_HIDE_PIPELINE_BANNER=1`. The hold at the menu stays.
+- **Mouse labels**: with keyboard and mouse, prompts for the right stick show `Mouse` or an arrow
+  with M in place of the pad's (R) picture (`prompts.rs` as 0.5.5 has it).
+
+Looked at and not taken, because this build has no such code: the red smoke fix (it is in VODKA's
+own DXIL optimiser pass `narrow_guarded_selects`), the Ray Reconstruction moire fix, XeSS frame
+generation, the DLSS-G re-arm change, the 16:10 sizes (they need VODKA's `larp-ultrawide` crate),
+the retired shader list. Not taken yet: the warm pipeline manifest (`ROADMAP.md`).
+
 ## 1.6.1 (10 December 2026)
 
 A package release on the owner's word: the program is 1.6.0's (exe `89BF5527`, its log says 1.6.0).

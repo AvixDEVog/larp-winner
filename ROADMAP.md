@@ -96,6 +96,13 @@ not left in.
 
 ## 5. Open issues
 
+- From VODKA 0.5.5, not taken yet: the warm pipeline manifest (`pipeline/manifest.rs`, 762 lines,
+  plus changes in `make.rs`, `blobs.rs`, `samplers.rs`, `shader_replace.rs`). It keeps which title
+  pipeline maps to which blob on disk, so a start does not walk the whole list. Here the warm takes
+  about 20 s (lap of 10 Dec: 88,758 listed, 82,685 passed over as on disk); the manifest could cut
+  most of that. Our `make.rs` differs (kept drawn pipelines), so it is a port by hand that needs
+  starts of the game to check.
+- The 1.6.2 parts (game language, hidden compile bar, mouse labels) have not been run in game.
 - From the 1.6.0 work, not done: our own compile of the six shader model 6.10 replacement
   shaders (needs dxc 1.10; GIMZZY's compiled files are shipped, and stay unused until a driver
   reports shader model 6.10: not the case with driver 621.47 on the build PC), VODKA's compute-queue, lock-free and one-list submit work (measured there on a 6-core CPU at 720p; this

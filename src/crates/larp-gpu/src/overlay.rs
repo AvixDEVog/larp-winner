@@ -30,7 +30,7 @@ pub mod perf;
 mod picture;
 
 /// Release shown by the in-game panels and their dialogs.
-pub const RELEASE_VERSION: &str = "1.6.0";
+pub const RELEASE_VERSION: &str = "1.6.2";
 
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};

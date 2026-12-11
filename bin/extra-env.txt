@@ -34,3 +34,11 @@ LARP_SAMPLER_ORDER=1
 # A shorter 16-bit float conversion in translated shaders, the same bits for every input.
 # Changing it makes the next start compile every shader again.
 LARP_F16_NATIVE=1
+
+# Optional, off: the game's own language, whatever Windows is set to. One of de-DE en-US es-ES
+# es-MX fr-FR it-IT ko-KR pl-PL pt-BR pt-PT ru-RU zh-CN zh-TW. New in 1.6.2, not yet run in game.
+#LARP_GAME_LANGUAGE=es-MX
+
+# Optional, off: do not draw the "Compiling pipelines" bar at the top (the game still waits at the
+# menu until they are made). New in 1.6.2, not yet run in game.
+#LARP_HIDE_PIPELINE_BANNER=1
