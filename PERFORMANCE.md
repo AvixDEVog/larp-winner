@@ -43,6 +43,25 @@ What did move the frame rate, each at a cost the owner chooses: DLSS ultra perfo
 reduced ray tracing (34 to 38.5), frame generation (multiplies what is shown; costs about 4 % of
 the game's own rate).
 
+### Can a lower render size hold 40 fps? No (10 Dec 2026, exe 26F3D5BE)
+
+Two bench laps of the fixed city route, same session, 3840x2160 output, reduced ray tracing, no
+frame generation, level-of-detail scale 1.5 (the owner's settings):
+
+| | DLSS performance (1920x1088) | DLSS ultra performance (1280x720) |
+|---|---|---|
+| Lap average | 38.6 fps | 44.1 fps |
+| 1% low | 30.6 fps | 30.8 fps |
+| p95 frame | 30.6 ms | 29.5 ms |
+| Heaviest 45 s of the route (about 10,000 draws a frame) | 35.5 to 36.5 fps | 35.4 to 35.9 fps |
+| Card busy | 96 to 100 % | 82 to 100 % |
+
+A render size 2.25 times smaller lifts the light parts of the route by 8 to 11 fps and the heavy
+part by nothing. The floor is set by work that does not shrink with the picture (geometry), on
+the card. So neither a lower DLSS mode nor a resolution that adapts to the frame rate can hold
+40 fps in the dense city; they would cost sharpness there for no gain. One lap each: run-to-run
+noise is about 2 fps.
+
 ## What causes freezes
 
 Before the changes, real sessions had 1.1 to 1.8 freezes of 120 ms or more a minute, the longest 1
