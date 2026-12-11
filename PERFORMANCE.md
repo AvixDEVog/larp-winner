@@ -115,6 +115,17 @@ title memory later than the announcement (the bytes may have changed: wrong pict
 worth doing for at most 1.7 ms in one stretch. The play copy is back on exe 26F3D5BE; the
 experiment is kept as a patch outside the source tree.
 
+### The title's own five recording threads with its async compute left on (10 Dec 2026)
+
+The port runs eight recording threads and, to make room for them, turns the title's async-compute
+switch off. One lap with `LARP_SUBRENDER_WORKERS=5` (the title as built, switch left alone) against
+a base lap straight after, same exe 26F3D5BE: 32.1 fps average (p99 42.8 ms, 5 frames over 100 ms)
+against 35.1 (p99 39.0 ms, none over 100 ms). Eight threads with the switch off stay.
+
+Both laps were lower than the morning's 38.6 base lap. With the game closed, other programs held
+8 % of the card and 3.8 GB of its memory (a live wallpaper, browsers, launchers, overlays), which
+was not checked in the morning: compare laps only within one sitting.
+
 ## What causes freezes
 
 Before the changes, real sessions had 1.1 to 1.8 freezes of 120 ms or more a minute, the longest 1
