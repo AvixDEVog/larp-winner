@@ -103,12 +103,17 @@ What it is worth: the idle time behind the port is the most a faster submit path
 this render size, 28.9 to about 27.2 ms a frame there, 34.6 to about 36.8 fps, in about 30 s of a
 235 s lap. Not 40.
 
-Not done, and why: nearly three in four of the heap copies are separated from the one before by
-64 bytes or less and could be one copy, but the bytes in the gap would have to come from title
-memory, and a gap can hold bytes only a shader writes (the card's newer bytes would be
-overwritten with stale ones: wrong pictures, not a crash). Telling such gaps apart safely needs
-the ranges shaders write, checked in a diagnostics build. The gain does not pay for that risk at
-this render size.
+Tried and taken out again (10 Dec 2026, two laps, experimental exes 6F264459 and AD070E75, switch
+`LARP_FEED_JOIN=1`): a range announced right behind the one queued last, with only that one's
+rounding (under 16 bytes) between, went up as one copy with it. It joined about 80 of 10,400
+copies a frame, under 1%, so it could not change the frame time. Counted, per frame, in a stretch
+with 6,000 copies: about 4,800 are nowhere near the last 9 ranges queued, 520 are 16 to 63 bytes
+behind the last one, 370 are near one of the 8 before it. The ranges that lie side by side in the
+card buffer are announced far apart in time. Joining them would mean collecting the bytes again
+when a submission is sent, either by reading upload memory back (slow by design) or by reading
+title memory later than the announcement (the bytes may have changed: wrong pictures). Neither is
+worth doing for at most 1.7 ms in one stretch. The play copy is back on exe 26F3D5BE; the
+experiment is kept as a patch outside the source tree.
 
 ## What causes freezes
 
