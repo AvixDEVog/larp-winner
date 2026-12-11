@@ -141,3 +141,35 @@ of it has been seen in game, and no frame rate was measured for it.
   meter calls `framelimit::second`.
 - `crates/larp-game/src/settings.rs`: frame-rate cap 45.
 - `bin/launch.ps1`: options.ini frame_rate 45, 90, 120, 144 accepted.
+
+## After 1.5.2 (exe B69674C3, names itself 1.6.0, unreleased)
+
+From GIMZZY 4.5.2, merged three-way against the 4.0.4 base (154 files; ours kept where both had
+the same thing: the storage readers, `cardbusy.rs`, `pipeline/fill.rs`, `pipeline/make/popin.rs`):
+
+- `crates/larp-shader`: `fold.rs` (new), `tile_alloc.rs` (new), `emit/postfx.rs` (new), `emit/lower.rs`,
+  `emit/mod.rs` and the translator's other files; `shaders/replace/*.hlsl` (64 sources reworked).
+- `crates/larp-gpu`: `sampler.rs` (second mip bias), `skodar.rs`, `dlssfg.rs` (camera),
+  `pipeline/roots.rs` (new), `poolheap.rs`, descriptor and budget files.
+- `crates/larp-hle`: `modules/apu.rs` (XMA, phone calls); `crates/larp-core/src/config.rs` (data folder).
+- `apps/larp`: `subrender_order.rs` (new, the recording order), the fast-turn motion vector patch,
+  the turn limit patch.
+- `bin/launch.ps1`, `bin/nvidia-profile.ps1`, `bin/extra-env.txt` (`LARP_F16_NATIVE=1`),
+  `bin/shader-replace/` (GIMZZY 4.5.2's 156 compiled files).
+
+From VODKA 0.5.4, by hand:
+
+- `crates/larp-hle/src/modules/gameinput/playstation.rs`, `ps5_trigger.rs`: VODKA's, adapted;
+  `touchpad.rs`: new, VODKA's. `gameinput.rs`: HID pads join the hub's slots, their rumble,
+  `release_dualsense` for every way out, `icons_for_pads`. `gameinput/sdl.rs`: SDL leaves Sony
+  pads alone unless `LARP_DS_SDL=1`. `kernel.rs`, `d3d12x.rs`: the release on exit paths.
+  `Cargo.toml`: two windows-sys features (already on disk).
+- `crates/larp-game/src/settings.rs`, `crates/larp-hle/src/settings.rs`: `ds_trigger_strength`,
+  `ds_touchpad`, `ds_reader`, light bar `game`, key icons `auto`.
+- `crates/larp-gpu/src/poolheap.rs` (residency, overlap limit), `streamline.rs`, `skodar.rs`
+  (warning 39), `pipeline/make.rs` (memory guard), `staging.rs` (spare arenas), `pipeline.rs`,
+  `wcheap.rs`, `descriptor/host.rs`, `shadow.rs`, `build.rs`.
+- `apps/larp/src/run.rs`: the display kept awake.
+
+Switches added: `LARP_DS_SDL`, `LARP_DS_TRIGGER_STRENGTH`, `LARP_DS_TOUCHPAD`,
+`LARP_RESIDENCY_ALIAS_POOL`, `LARP_ALIAS_OVERLAP_LIMIT`, `LARP_COMPILE_MEMORY_GUARD`, `LARP_KEEP_AWAKE`.

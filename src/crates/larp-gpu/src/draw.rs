@@ -108,34 +108,13 @@ pub(crate) const BAKE_PIXEL_SHADERS: [&str; 12] = [
     "2a0d503ba0532798",
 ];
 
-// The next three are from LarpCity v1.3.0 (GPL-3.0-or-later).
+// From LarpCity v1.3.0 (GPL-3.0-or-later), as `sized_for` and `vertices_fit` further down.
 
 /// The scratch (or vertex-range) size `rects * factor * stride`, refusing
 /// overflow instead of wrapping: a wrapped size would hand the GPU a tiny
 /// buffer for a huge draw.
 fn rects_scratch_len(rects: u64, factor: u64, stride: u64) -> Option<u64> {
     rects.checked_mul(factor)?.checked_mul(stride)
-}
-
-/// Whether the words of the list before, and the places of their entries,
-/// are sized as a whole build sizes them for a table of `count` slots (a
-/// word and a place for each slot, one of each for an empty table). A build
-/// from the list before reads and writes both by an entry's index, so a
-/// list whose sizes are others is built whole, as one short of records is.
-fn sized_for(count: u32, words: usize, at: usize) -> bool {
-    words == count.max(1) as usize && at == words
-}
-
-/// Whether the vertex range `[first, first + count)` fits a buffer of `size`
-/// bytes at `stride` bytes per vertex. The sum is taken in u64: added in u32,
-/// `first + count` wraps, and a wrapped range would hand the GPU a tiny
-/// vertex span for a huge draw.
-fn vertices_fit(first: u32, count: u32, stride: u64, size: u64) -> bool {
-    let last = u64::from(first) + u64::from(count);
-    match last.checked_mul(stride) {
-        Some(len) => len <= size,
-        None => false,
-    }
 }
 
 // A buffer range a shader names through an unordered access view is given
@@ -2271,6 +2250,57 @@ fn constant_span(old: Option<&[u32]>, new: &[u32]) -> std::ops::Range<usize> {
     first..new.len() - tail
 }
 #[cfg(test)]
+mod names_the_same_tests {
+    use super::{OWED, names_the_same, sized_for};
+    use crate::tablefill::{CBV, CLASS_SHIFT, SRV, UAV};
+
+    fn entry(k: u32, class: u32) -> u32 {
+        k | class << CLASS_SHIFT
+    }
+
+    #[test]
+    fn the_same_entries_with_a_record_each_carry() {
+        let now = [entry(0, SRV), entry(1, SRV), entry(4, UAV), entry(7, CBV)];
+        // (The list before keeps its entries' other bits: they are not the shape.)
+        let before =
+            [entry(0, SRV) | OWED, entry(1, SRV), entry(4, UAV) | 1 << 30, entry(7, CBV)];
+        assert!(names_the_same(&now, &before, 4));
+        assert!(names_the_same(&[], &[], 0));
+    }
+
+    #[test]
+    fn another_index_class_or_length_does_not_carry() {
+        let now = [entry(0, SRV), entry(1, SRV)];
+        assert!(!names_the_same(&now, &[entry(0, SRV), entry(2, SRV)], 2));
+        assert!(!names_the_same(&now, &[entry(0, SRV), entry(1, UAV)], 2));
+        assert!(!names_the_same(&now, &[entry(0, SRV)], 2));
+    }
+
+    /// Issue 3844: seven entries and seven before them, with six records,
+    /// was built from the list before and wrote a seventh record.
+    #[test]
+    fn a_list_before_short_of_records_does_not_carry() {
+        let now: Vec<u32> = (0..7).map(|k| entry(k, SRV)).collect();
+        assert!(!names_the_same(&now, &now, 6));
+        assert!(!names_the_same(&now, &now, 8));
+        assert!(names_the_same(&now, &now, 7));
+    }
+
+    /// The words and the places are read and written by an entry's index
+    /// in the same build: a list before whose sizes are not a whole build's
+    /// for the table does not carry either.
+    #[test]
+    fn words_or_places_of_another_size_do_not_carry() {
+        assert!(sized_for(7, 7, 7));
+        assert!(sized_for(0, 1, 1));
+        assert!(!sized_for(7, 6, 6));
+        assert!(!sized_for(7, 8, 8));
+        assert!(!sized_for(7, 7, 6));
+        assert!(!sized_for(0, 0, 0));
+    }
+}
+
+#[cfg(test)]
 mod constant_span_tests {
     use super::{State, constant_span};
 
@@ -2349,6 +2379,39 @@ macro_rules! once {
         static ONCE: std::sync::Once = std::sync::Once::new();
         ONCE.call_once(|| tracing::warn!($($arg)*));
     }};
+}
+
+/// Whether a list can be built from the list before it ([`State::stand`]):
+/// the layout, read now, names the same entries in the same order (each
+/// its index and class), and the list before holds a record for each. The
+/// last is the list's own invariant, and a list that breaks it is built
+/// whole: a build from it would read and write records it does not have.
+fn names_the_same(entries: &[u32], before: &[u32], records: usize) -> bool {
+    const SHAPE: u32 = crate::tablefill::INDEX | 3 << crate::tablefill::CLASS_SHIFT;
+    entries.len() == before.len()
+        && records == entries.len()
+        && entries.iter().zip(before).all(|(e, old)| (e ^ old) & SHAPE == 0)
+}
+
+/// Whether the words of the list before, and the places of their entries,
+/// are sized as a whole build sizes them for a table of `count` slots (a
+/// word and a place for each slot, one of each for an empty table). A build
+/// from the list before reads and writes both by an entry's index, so a
+/// list whose sizes are others is built whole, as one short of records is.
+fn sized_for(count: u32, words: usize, at: usize) -> bool {
+    words == count.max(1) as usize && at == words
+}
+
+/// Whether the vertex range `[first, first + count)` fits a buffer of `size`
+/// bytes at `stride` bytes per vertex. The sum is taken in u64: added in u32,
+/// `first + count` wraps, and a wrapped range would hand the GPU a tiny
+/// vertex span for a huge draw.
+fn vertices_fit(first: u32, count: u32, stride: u64, size: u64) -> bool {
+    let last = u64::from(first) + u64::from(count);
+    match last.checked_mul(stride) {
+        Some(len) => len <= size,
+        None => false,
+    }
 }
 
 fn set(roots: &mut Vec<Root>, slot: u32, root: Root) {
@@ -5726,14 +5789,12 @@ impl State {
             built.entries.clear();
             built.bytes.clear();
             let count = tablefill::entries(described, &mut built.entries)?;
-            const SHAPE: u32 = tablefill::INDEX | 3 << tablefill::CLASS_SHIFT;
-            // LarpCity v1.3.0 (its issue 3844, a crash after about 30 minutes: "index out
-            // of bounds" here): a list before that is short of a record, a word or a place
-            // for some entry is built whole, not read past its end.
             if from_before
                 && built.entries.len() == built.before.len()
-                && (built.records.len() != built.entries.len() || !sized_for(count, built.words.len(), built.at.len()))
+                && (built.records.len() != built.entries.len()
+                    || !sized_for(count, built.words.len(), built.at.len()))
             {
+                // (Issue 3844: such a build wrote a record past the end.)
                 once!(
                     entries = built.entries.len(),
                     records = built.records.len(),
@@ -5745,9 +5806,7 @@ impl State {
             }
             let from_before = from_before
                 && count == built.count
-                && built.entries.len() == built.before.len()
-                && built.records.len() == built.entries.len()
-                && built.entries.iter().zip(&built.before).all(|(e, old)| (e ^ old) & SHAPE == 0)
+                && names_the_same(&built.entries, &built.before, built.records.len())
                 && sized_for(count, built.words.len(), built.at.len());
             if !from_before {
                 built.words.clear();
@@ -7791,6 +7850,28 @@ mod watch_bucket_tests {
             // proven to be emitted once, matching the linear scan and `why[2]`.
             assert_eq!(got, expected);
         }
+    }
+
+    /// The range guard's `first + count` is added in u32: a near-max `first`
+    /// plus a small `count` wraps to a small range, so the guard passes and
+    /// the GPU is handed a tiny vertex span for a draw whose vertices are at
+    /// the end of the buffer. The helper must add in u64 and refuse.
+    #[test]
+    fn rectangles_vertices_fit_refuses_wrapping_range() {
+        // Pre-fix, `first + count` wraps to 0x10, `0x10 * 4 = 64 <= 4096`,
+        // so the u32 sum passed the guard.
+        let (first, count, stride, size) = (0xFFFF_FFF0u32, 0x20u32, 4u64, 4096u64);
+        assert_eq!(
+            u64::from(first.wrapping_add(count)) * stride,
+            64,
+            "the pre-fix wrapped product must fit the buffer"
+        );
+        assert!(
+            !vertices_fit(first, count, stride, size),
+            "a range that wraps in u32 must be refused, not drawn"
+        );
+        // A well-formed draw keeps passing: no behavior change in range.
+        assert!(vertices_fit(100, 300, 16, 6400));
     }
 
     #[test]

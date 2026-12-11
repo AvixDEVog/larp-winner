@@ -1734,6 +1734,16 @@ fn create() -> windows::core::Result<Host> {
         #[cfg(feature = "aftermath")]
         crate::aftermath::initialize(&device);
         enhanced_barriers(&device)?;
+        // Shader model 6.10 (0x6A): ray queries give a triangle hit's corners, which the
+        // replacements compiled at that model read in place of the layer's copies. A runtime or
+        // driver without it refuses or answers lower. `LARP_SM_6_10=0` keeps the copies.
+        let mut model = D3D12_FEATURE_DATA_SHADER_MODEL { HighestShaderModel: D3D_SHADER_MODEL(0x6A) };
+        let corners = device
+            .CheckFeatureSupport(D3D12_FEATURE_SHADER_MODEL, (&raw mut model).cast(), size_of_val(&model) as u32)
+            .is_ok()
+            && model.HighestShaderModel.0 >= 0x6A
+            && !std::env::var("LARP_SM_6_10").is_ok_and(|v| v.trim() == "0");
+        crate::shader_replace::set_triangle_positions(corners);
         // The runtime's background work (the driver compiling shaders again
         // on the "D3D Background Thread"s, for minutes after pipelines were
         // made or loaded) is left as it is: while those threads ran, the
@@ -13464,11 +13474,9 @@ impl Meter {
         }
         if self.caption.is_none() {
             // The window's own text, read without a message.
-            let mut buffer = vec![0u16; 512];
-            // SAFETY: a window handle and a buffer of that length.
-            let n = unsafe { InternalGetWindowText(hwnd, &mut buffer) };
-            buffer.truncate(n.max(0) as usize);
-            self.caption = Some(buffer);
+            // GIMZZY: our own window text, not the title's.
+            let _ = hwnd;
+            self.caption = Some("Americas | GimzzyLarp".encode_utf16().collect());
         }
         let Some(caption) = &self.caption else { return };
         let text = format!(" | larp {fps:.0} fps {ms:.1} ms/frame {draws:.0} draws/frame");
@@ -14942,7 +14950,7 @@ fn make_window(width: u32, height: u32) -> windows::core::Result<HWND> {
         CreateWindowExW(
             WINDOW_EX_STYLE(0),
             CLASS,
-            w!("larp"),
+            w!("Americas | GimzzyLarp"),
             WS_OVERLAPPEDWINDOW | WS_VISIBLE,
             CW_USEDEFAULT,
             CW_USEDEFAULT,

@@ -45,3 +45,13 @@ Weather and season fixes: sov87, github.com/sov87/larp-weather-fix (GPL-3.0-or-l
 
 LarpCity (https://github.com/larpcity/larp), GPL-3.0-or-later: fixes ported from its v1.3.0 on 9 December 2026 (64-lane compute retry without the cautious stall guard, the game's camera for DLSS frame generation, descriptor table and vertex range guards, one-time bake draws, DirectStorage readers per worker, shader cache file races). Each is marked in the source where it is.
 LarpCity v1.3.0 also: the tap latch (gameinput/taps.rs) and the design of keyboard driving.
+
+GIMZZY 4.5.2 (GPL-3.0-or-later): its translator, picture, sound and memory changes, launcher
+fixes and replacement shaders, merged on 10 December 2026 (CHANGELOG.md, 1.6.0).
+
+VODKA 0.5.4 by skuza (GPL-3.0-or-later), taken on 10 December 2026: the PlayStation HID reader
+with touchpad, trigger strength and light bar handling, the alias pool residency and overlap
+limit, the compile memory guard, the display kept awake and small fixes. Through VODKA:
+larpcity/larp (#1525, #840, #1380, #1672, #2485 for the pads; #5466, #5470, #5473, #5488) and
+their authors, PR #209 (Ioneelll) for the memory guard, and Linux's hid-playstation.c for the
+report layouts.

@@ -6,6 +6,76 @@ below says how far the evidence goes: **played** (seen in real sessions on the b
 
 ## Unreleased (branch `dev`)
 
+Exe `B69674C3`, names itself 1.6.0. From the owner's two requests of 10 Dec 2026: take the good
+parts of GIMZZY 4.5.2 and of VODKA 0.5.4 (by skuza). Both were read as source and brought in part
+by part (a three-way merge for GIMZZY's, by hand for VODKA's); no file of ours was replaced
+blindly. `CHANGES-WINNER.md` has the files and what was left out.
+
+From GIMZZY 4.5.2:
+
+- **Shader translator**: 64-lane wave programs folded for 32-lane cards, the tile-list patch, exact
+  reciprocals, the ray query's minimum distance, workarounds for NVIDIA driver 635.05 and for AMD,
+  the screen-effect strips; a new shader is compiled once on a cold start. The first start with
+  this exe translates and compiles every shader again (22 minutes on the build PC).
+- **Picture**: motion vectors follow the camera through fast turns; the second texture bias is
+  dropped under an upscaler (sharper textures); frame generation (Skodar and DLSS) is given the
+  moving camera; GIMZZY's 64 reworked replacement shaders (`bin\shader-replace` is their compiled set).
+- **Sound**: their XMA decoder and the phone call's rate conversion.
+- **Memory**: the alias pool for 4K ultra, descriptor and card budget fixes.
+- **Launcher**: a resolution saved in the F10 menu is used when the start gives none; the driver
+  profile check deletes only the profile it made (`bin\launch.ps1`, `bin\nvidia-profile.ps1`).
+- `LARP_F16_NATIVE=1` in `bin\extra-env.txt`, as their package has it: a shorter 16-bit float
+  conversion in translated shaders, the same bits for every input by its own derivation.
+- Left out: their defaults for new installs, the driver profile's new name, mimalloc and the
+  Agility SDK 1.621 with its shader model 6.10 variants (each needs a download the owner has not
+  approved), fat LTO, their documents.
+
+Checked: **measured**. Same session, 2560x1440 output, frame generation off, the bench lap: 1.5.2
+flew it at 42.5 fps (median 22.95 ms), this merge at 47.5 fps (median 20.10 ms) on its clean lap.
+A second lap read 48.0 fps but the game respawned the player on it, so it does not count. The 1 %
+low did not move (27.7 against 28.8 fps). The laps had the 16-bit switch on; its share was not
+separated. The first frame took 6 s inside the NVIDIA driver on the two starts after the new
+compile (0.8 s before), on the loading screen; the two starts after those had no frame over 1.3 s.
+Not looked at by eye: shadows, texture
+sharpness, ghosting, sound.
+
+From VODKA 0.5.4 (much of it larpcity/larp's work, credited in CREDITS.txt):
+
+- **PlayStation pads read by the program itself** (`gameinput/playstation.rs`, `touchpad.rs`,
+  `ps5_trigger.rs`; VODKA's reader, fitted to our pad hub). DualSense, DualSense Edge and
+  DualShock 4, over USB and Bluetooth, without SDL3. With it: the pad's trigger motors are offered
+  to the game, rumble goes out in the same report as the trigger effects and the light bar,
+  touchpad swipes press the D-pad, and triggers, motors and haptics are let go on every way out of
+  the program (exit, a killed process, a failed card). New in F10 and settings.ini: trigger
+  strength (strong, medium, weak, off), touchpad (swipes, split, off), pad reader (built in, sdl),
+  light bar `game` (the game's colours only), key icons `auto` (PlayStation symbols when such a
+  pad is connected at the start, Xbox ones with another pad, else the keys). `sdl` (or
+  `LARP_DS_SDL=1`) is the route of 1.5.2. Checked: **unit** (159 tests, 38 of them VODKA's).
+  **Not tried with a pad: none was connected to the build PC.**
+- **Video memory under pressure** (cards of 8 GB): the alias pool's heaps are kept resident at
+  high priority, aliased textures overlap only as far as the console shares them (halos at water
+  edges), DLSS frame generation's "out of video memory" warning no longer counts as a failure,
+  at most four spare upload arenas are kept. Checked: **unit**; the build PC's 16 GB card does not
+  reach the condition.
+- **Memory guard for the first compile**: at the menu all but two pipeline workers wait while
+  Windows has under 2 GiB of commit or free RAM left, until 3 GiB are back
+  (`LARP_COMPILE_MEMORY_GUARD=0` turns it off). Checked: **unit**.
+- **The display stays awake** while the game runs (pad play sends Windows no key or mouse event);
+  `LARP_KEEP_AWAKE=0` leaves Windows' timers.
+- Four small faults from larp's tracker (#5466, #5470, #5473, #5488): an unaligned read, a
+  write-only unlock, a table kept alive, an entry dropped outside its lock.
+- Not taken: VODKA's deferred lists, sharded heap feed and DXIL optimiser (each a rewrite of code
+  we changed ourselves; its fast-math default has cost VODKA three picture bugs by its own
+  changelog), live prompt switching between pad and keys, its launcher, XeSS, the mods folder.
+
+Checked, the whole of 1.6.0 (exe `B69674C3`): **measured**, two valid laps at 47.7 and 49.2 fps
+(medians 19.63 and 19.33 ms, 1 % low 26.6 and 29.3 fps) against 42.5 for 1.5.2 in the same
+session. One cost seen in the log: the overlap limit makes the alias pool's heap 1,275 MB where it
+was 582 MB (2560x1440 output). On a card short of memory `LARP_ALIAS_OVERLAP_LIMIT=0` gives the
+693 MB back, and the halos with them.
+
+The entries below are exe `50FA0927`, 1.5.2.
+
 Exe `50FA0927`, names itself 1.5.2. From the owner's request for 60 rendered frames a second at
 1440p: measured, not reached (PERFORMANCE.md has the laps). What changed in the program:
 

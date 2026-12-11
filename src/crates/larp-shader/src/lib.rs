@@ -14,6 +14,8 @@ pub mod gfx10;
 pub mod io;
 pub mod ir;
 pub mod native;
+mod tile_alloc;
+pub mod fold;
 pub mod resource;
 pub mod spill;
 pub mod structure;
@@ -68,6 +70,7 @@ pub fn sources() -> &'static [&'static str] {
         include_str!("emit/meshexact.rs"),
         include_str!("emit/mod.rs"),
         include_str!("emit/own_bits.rs"),
+        include_str!("emit/postfx.rs"),
         include_str!("emit/rect.rs"),
         include_str!("emit/rayquery.rs"),
         include_str!("emit/sampler.rs"),
@@ -76,6 +79,7 @@ pub fn sources() -> &'static [&'static str] {
         include_str!("emit/threading.rs"),
         include_str!("emit/validator.rs"),
         include_str!("emit/wave.rs"),
+        include_str!("fold.rs"),
         include_str!("gfx10/fields.rs"),
         include_str!("gfx10/mod.rs"),
         include_str!("gfx10/opcodes.rs"),
@@ -87,12 +91,17 @@ pub fn sources() -> &'static [&'static str] {
         include_str!("resource.rs"),
         include_str!("spill.rs"),
         include_str!("structure.rs"),
+        include_str!("tile_alloc.rs"),
     ]
 }
 
 /// The switches the translation of a shader reads (`LARP_...`): part of
 /// what a kept translation was made with.
 pub const SWITCHES: &[&str] = &[
+    "LARP_TILE_ALLOC_PATCH",
+    "LARP_WAVE_FOLDED",
+    "LARP_WAVE_FOLDED_ONLY",
+    "LARP_WAVE_FOLDED_SKIP",
     "LARP_BVH_FENCES",
     "LARP_JOIN_EDGES",
     "LARP_LOOP_EXIT",

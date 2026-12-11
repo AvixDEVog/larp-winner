@@ -561,6 +561,8 @@ pub(crate) fn reflex_marker(kind: u32, frame: u64) -> i32 {
 /// What a frame gives frame generation: our copies of its depth and motion
 /// vectors (in [`INPUT_STATE`]) and what its upscaler dispatch said.
 pub(crate) struct Frame<'a> {
+    /// The game's camera; None gives one that stands still.
+    pub camera: Option<Moving>,
     pub depth: &'a ID3D12Resource,
     pub vectors: &'a ID3D12Resource,
     pub render: [u32; 2],
@@ -575,6 +577,34 @@ pub(crate) struct Frame<'a> {
     pub fov: f32,
     pub depth_inverted: bool,
     pub vectors_jittered: bool,
+}
+
+/// The game's camera in Streamline's layout, and its move since the frame before.
+#[derive(Clone, Copy)]
+pub(crate) struct Moving {
+    pub to_clip: abi::Float4x4,
+    pub from_clip: abi::Float4x4,
+    pub to_prev_clip: abi::Float4x4,
+    pub prev_to_clip: abi::Float4x4,
+    pub position: [f32; 3],
+    pub right: [f32; 3],
+    pub up: [f32; 3],
+    pub forward: [f32; 3],
+    pub near: f32,
+    pub far: f32,
+    /// Vertical, radians.
+    pub fov: f32,
+    pub aspect: f32,
+}
+
+impl Moving {
+    pub fn finite(&self) -> bool {
+        [&self.to_clip, &self.from_clip, &self.to_prev_clip, &self.prev_to_clip]
+            .iter()
+            .flat_map(|m| m.iter().flatten())
+            .chain([&self.position, &self.right, &self.up, &self.forward].into_iter().flatten())
+            .all(|v| v.is_finite())
+    }
 }
 
 const IDENTITY: abi::Float4x4 = [[1.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 1.0, 0.0], [0.0, 0.0, 0.0, 1.0]];
@@ -606,12 +636,31 @@ fn unprojection(m: &abi::Float4x4) -> abi::Float4x4 {
     [[1.0 / x, 0.0, 0.0, 0.0], [0.0, 1.0 / y, 0.0, 0.0], [0.0, 0.0, 0.0, 1.0 / b], [0.0, 0.0, 1.0, -a / b]]
 }
 
-/// A frame's constants, as Darner makes them: no camera matrices of the
-/// title's are needed, its projection is made of the field of view, the
-/// aspect and the depth range; camera motion is in the motion vectors, so
-/// the camera stands at the origin and clip-to-previous-clip is the
-/// identity.
+/// A frame's constants: with the game's camera, its matrices and its move since the frame
+/// before; without, those of [`still_constants`].
 fn constants(f: &Frame) -> abi::Constants {
+    let mut c = still_constants(f);
+    if let Some(m) = &f.camera {
+        c.camera_view_to_clip = m.to_clip;
+        c.clip_to_camera_view = m.from_clip;
+        c.clip_to_prev_clip = m.to_prev_clip;
+        c.prev_clip_to_clip = m.prev_to_clip;
+        c.camera_pos = m.position;
+        c.camera_right = m.right;
+        c.camera_up = m.up;
+        c.camera_fwd = m.forward;
+        c.camera_near = m.near;
+        c.camera_far = m.far;
+        c.camera_fov = m.fov;
+        c.camera_aspect_ratio = m.aspect;
+    }
+    c
+}
+
+/// A frame's constants without a camera, as Darner makes them: the projection is made of
+/// the field of view, the aspect and the depth range, the camera stands at the origin and
+/// clip-to-previous-clip is the identity.
+fn still_constants(f: &Frame) -> abi::Constants {
     let (near, far) = (f.planes[0].min(f.planes[1]), f.planes[0].max(f.planes[1]));
     let aspect = f.render[0].max(1) as f32 / f.render[1].max(1) as f32;
     let to_clip = projection(near, far, f.fov, aspect, f.depth_inverted);
@@ -727,7 +776,9 @@ pub(crate) fn present(number: u64, frame: Option<&Frame>, size: [u32; 2], buffer
             let mut state = abi::DlssgState::default();
             // SAFETY: a structure to fill, with the options it reads.
             let code = unsafe { (functions.dlssg_get_state)(&viewport, &mut state, &options) };
-            let said = if code == abi::RESULT_OK { state.num_frames_to_generate_max.max(1) } else { 1 };
+            // The warning that video memory is short fills the state all the same (VODKA 0.5.4).
+            let filled = code == abi::RESULT_OK || code == abi::RESULT_WARN_OUT_OF_VRAM;
+            let said = if filled { state.num_frames_to_generate_max.max(1) } else { 1 };
             MOST.store(said, Relaxed);
             // Past the driver's 1 on RTX 40 only once the model is patched
             // too (`crate::mfg_unlock::allowed`, 1 until then).
@@ -783,7 +834,7 @@ pub(crate) fn presented() {
     let viewport = abi::ViewportHandle::new(VIEWPORT);
     // SAFETY: a structure to fill, no options.
     let code = unsafe { (functions.dlssg_get_state)(&viewport, &mut state, std::ptr::null()) };
-    if code != abi::RESULT_OK {
+    if code != abi::RESULT_OK && code != abi::RESULT_WARN_OUT_OF_VRAM {
         return;
     }
     SHOWN.store(state.num_frames_actually_presented, Relaxed);

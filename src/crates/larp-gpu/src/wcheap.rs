@@ -756,12 +756,16 @@ pub fn unlocking(lock: Lock) {
         crate::copyback::readbacks::closing(&rb);
         return;
     }
+    // A read lock opened no entry ([`locked`] returns early for it): its
+    // close must not count down, or remove, a write lock open at the same
+    // pointer (larp #5466, as VODKA 0.5.3 has it).
+    if lock.mode == 1 {
+        return;
+    }
     // A buffer object of `crate::bufobj`: the whole object goes up from
     // title memory, whether the lock's opening was seen or not; before its
     // first use nothing does.
-    if lock.mode != 1
-        && let Some(object) = lock_object(&lock)
-    {
+    if let Some(object) = lock_object(&lock) {
         crate::bufobj::lock_closing(&object);
         let how = crate::shadow::object_written(&object);
         crate::bufobj::closed(&object, how);

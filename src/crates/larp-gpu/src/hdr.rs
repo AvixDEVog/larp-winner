@@ -6,7 +6,7 @@
 //! their ST 2084 tests and the HDR display pick (#129) also from Darner.
 
 use std::sync::OnceLock;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
 use windows::Win32::Graphics::Dxgi::Common::{
     DXGI_COLOR_SPACE_RGB_FULL_G2084_NONE_P2020, DXGI_COLOR_SPACE_RGB_FULL_G22_NONE_P709,
@@ -41,8 +41,17 @@ pub fn hdr_active() -> bool {
     HDR_ACTIVE.load(Ordering::Relaxed)
 }
 
-/// SDR UI paper white brightness in nits on an HDR10 output (`LARP_HDR_PAPER_WHITE`, 80..=500, default 150).
+static PAPER_WHITE: AtomicU32 = AtomicU32::new(0);
+
+pub fn set_paper_white(nits: Option<f32>) {
+    let nits = nits.filter(|v| v.is_finite()).map_or(0.0, |v| v.clamp(80.0, 2000.0));
+    PAPER_WHITE.store(nits.to_bits(), Ordering::Relaxed);
+}
+
+/// SDR UI paper white brightness in nits on an HDR10 output (`LARP_HDR_PAPER_WHITE`, 80..=2000, default Windows).
 pub fn paper_white() -> f32 {
+    let live = f32::from_bits(PAPER_WHITE.load(Ordering::Relaxed));
+    if live > 0.0 { return live; }
     static NITS: OnceLock<f32> = OnceLock::new();
     *NITS.get_or_init(|| {
         std::env::var("LARP_HDR_PAPER_WHITE")
@@ -50,9 +59,50 @@ pub fn paper_white() -> f32 {
             .ok()
             .and_then(|s| s.trim().parse::<f32>().ok())
             .filter(|v| v.is_finite())
-            .unwrap_or(150.0)
-            .clamp(80.0, 500.0)
+            .or_else(windows_sdr_white)
+            .unwrap_or(80.0)
+            .clamp(80.0, 2000.0)
     })
+}
+
+fn windows_sdr_white() -> Option<f32> {
+    use windows::Win32::Devices::Display::*;
+    let output = output_desc()?;
+    let (mut path_count, mut mode_count) = (0, 0);
+    // SAFETY: count pointers are writable and the arrays hold those counts.
+    unsafe {
+        GetDisplayConfigBufferSizes(QDC_ONLY_ACTIVE_PATHS, &mut path_count, &mut mode_count).ok().ok()?;
+        let mut paths = vec![DISPLAYCONFIG_PATH_INFO::default(); path_count as usize];
+        let mut modes = vec![DISPLAYCONFIG_MODE_INFO::default(); mode_count as usize];
+        QueryDisplayConfig(QDC_ONLY_ACTIVE_PATHS, &mut path_count, paths.as_mut_ptr(),
+            &mut mode_count, modes.as_mut_ptr(), None).ok().ok()?;
+        for path in paths.iter().take(path_count as usize) {
+            let mut source = DISPLAYCONFIG_SOURCE_DEVICE_NAME::default();
+            source.header = DISPLAYCONFIG_DEVICE_INFO_HEADER {
+                r#type: DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME,
+                size: std::mem::size_of_val(&source) as u32,
+                adapterId: path.sourceInfo.adapterId,
+                id: path.sourceInfo.id,
+            };
+            if DisplayConfigGetDeviceInfo(&mut source.header) != 0
+                || source.viewGdiDeviceName != output.DeviceName {
+                continue;
+            }
+            let mut level = DISPLAYCONFIG_SDR_WHITE_LEVEL::default();
+            level.header = DISPLAYCONFIG_DEVICE_INFO_HEADER {
+                r#type: DISPLAYCONFIG_DEVICE_INFO_GET_SDR_WHITE_LEVEL,
+                size: std::mem::size_of_val(&level) as u32,
+                adapterId: path.targetInfo.adapterId,
+                id: path.targetInfo.id,
+            };
+            if DisplayConfigGetDeviceInfo(&mut level.header) == 0 && level.SDRWhiteLevel > 0 {
+                let nits = level.SDRWhiteLevel as f32 * 0.08;
+                tracing::info!(nits, "HDR interface white from Windows");
+                return Some(nits);
+            }
+        }
+    }
+    None
 }
 
 /// SMPTE ST 2084's constants, written as the standard writes them.
@@ -165,12 +215,16 @@ pub fn display_info() -> Option<[f32; 3]> {
             .or_else(|_| std::env::var("DARNER_HDR_MAX_NITS"))
             .ok()
             .and_then(|v| v.trim().parse::<f32>().ok())
+            .filter(|n| n.is_finite())
             .map(|n| n.clamp(200.0, 10_000.0));
         let min = if d.MinLuminance > 0.0 && d.MinLuminance.is_finite() {
             d.MinLuminance
         } else {
             0.001
         };
+        let min = std::env::var("LARP_HDR_MIN_NITS").ok()
+            .and_then(|v| v.trim().parse::<f32>().ok())
+            .filter(|v| (0.0..=0.1).contains(v)).unwrap_or(min);
         let mut max = if d.MaxLuminance > 100.0 && d.MaxLuminance.is_finite() {
             d.MaxLuminance
         } else {
@@ -181,11 +235,17 @@ pub fn display_info() -> Option<[f32; 3]> {
         } else {
             max
         };
+        if let Some(full) = std::env::var("LARP_HDR_FULL_FRAME_NITS").ok()
+            .and_then(|v| v.trim().parse::<f32>().ok())
+            .filter(|v| (100.0..=10_000.0).contains(v))
+        {
+            max_full = full;
+        }
         if let Some(m) = override_max {
             max = m;
             max_full = max_full.min(m);
         }
-        Some([min, max, max_full])
+        Some([min, max, max_full.min(max)])
     })
 }
 

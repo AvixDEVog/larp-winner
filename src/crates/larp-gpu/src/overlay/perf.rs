@@ -568,9 +568,10 @@ mod sampler {
             // Compact: the title's own rate, and the rate shown with frame
             // generation's frames.
             if self.toggles % STATES == COMPACT {
-                const NARROW: u16 = 12;
+                let title = format!("GIMZZY {}", crate::overlay::RELEASE_VERSION);
+                let columns = 12u16.max(title.chars().count() as u16);
                 let row = |label: &str, value: String, tone: Tone| {
-                    let at = NARROW.saturating_sub(value.chars().count() as u16);
+                    let at = columns.saturating_sub(value.chars().count() as u16);
                     Row { band: Band::Plain, spans: vec![span(0, label, Tone::Dim), span(at, value, tone)] }
                 };
                 let native = if n > 0 { format!("{:.0}", n as f32 * 1000.0 / sum) } else { "-".to_string() };
@@ -579,9 +580,9 @@ mod sampler {
                     None if each > 0 => "-".to_string(),
                     None => "off".to_string(),
                 };
-                let name = Row { band: Band::Plain, spans: vec![span(0, "GIMZZY V4", Tone::Value)] };
+                let name = Row { band: Band::Plain, spans: vec![span(0, title, Tone::Value)] };
                 let rows = vec![name, row("FPS", native, Tone::Value), row("FG FPS", generated, Tone::Rgb(GENERATED))];
-                return Panel { columns: NARROW, rows };
+                return Panel { columns, rows };
             }
             // The graph's frames: the last of those kept.
             let recent = || self.times.iter().skip(self.times.len().saturating_sub(GRAPH)).copied();
@@ -666,7 +667,7 @@ mod sampler {
             if waiting > 0 {
                 rows.push(line("compiling", format!("{making} now, {} queued", waiting.saturating_sub(making)), Tone::Fixed));
             }
-            rows.push(line("GIMZZY", "V4".to_string(), Tone::Dim));
+            rows.push(line("GIMZZY", crate::overlay::RELEASE_VERSION, Tone::Dim));
             Panel { columns: COLUMNS, rows }
         }
     }

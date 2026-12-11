@@ -245,7 +245,7 @@ pub(crate) fn swap_chain_buffers(plain: u32) -> u32 {
 
 /// The most frames Skodar makes to one of the title's, or why it is not there.
 fn available_skodar() -> Result<u32, String> {
-    crate::skodar::offered().map(|most| most.clamp(1, MOST_GENERATED))
+    crate::skodar::offered().map(|most| most.clamp(1, 3))
 }
 
 /// The generator [`ask_generator`] named; unless it named one, DLSS where it
@@ -261,7 +261,7 @@ fn chosen() -> Generator {
 }
 
 /// The generator that generates when frames are asked for, and the most
-/// frames it can generate to one of the title's (DLSS 1 to 3, FSR 1); or
+/// frames it can generate to one of the title's (DLSS 1 to 5, FSR 1); or
 /// why there is no frame generation in this run (no upscaler of the
 /// layer's, no camera hook, no Streamline, no AMD runtime, given up after
 /// failures, ...).
@@ -1645,6 +1645,32 @@ fn sl_stretched(side: &mut Presenting, window: [u32; 2], format: DXGI_FORMAT) ->
     Some(t)
 }
 
+/// Whether frame generation by Streamline gets the game's camera (`LARP_SLFG_MATRICES=0`: no).
+fn real_camera_wanted() -> bool {
+    std::env::var("LARP_SLFG_MATRICES").ok().and_then(|v| v.trim().parse::<u8>().ok()) != Some(0)
+}
+
+/// The camera Skodar's constants take: this frame's, and its move since `before` (the same
+/// view where there is no earlier one). None if a number of it is not finite.
+fn moving_camera(view: &View, before: &View) -> Option<crate::skodar::Moving> {
+    let [right, up, forward, position] = view.axes();
+    let camera = crate::skodar::Moving {
+        to_clip: single(&view.to_clip),
+        from_clip: single(&view.from_clip),
+        to_prev_clip: single(&view.clip_to_clip_of(before)),
+        prev_to_clip: single(&before.clip_to_clip_of(view)),
+        position,
+        right,
+        up,
+        forward,
+        near: view.near,
+        far: view.far,
+        fov: view.fov,
+        aspect: view.aspect,
+    };
+    camera.finite().then_some(camera)
+}
+
 /// Whether every number of the camera given to Streamline is finite: its four matrices,
 /// its place and its axes.
 fn camera_is_finite(c: &crate::streamline::Constants) -> bool {
@@ -1785,11 +1811,11 @@ fn streamline_frame(
     constants.reset = u8::from(reset);
     constants.motion_vectors_dilated = flag("LARP_SLFG_DILATED", 0);
     constants.motion_vectors_jittered = flag("LARP_SLFG_JITTERED", u8::from(inputs.vectors_jittered));
-    // LARP Winner, as LarpCity v1.3.0 (its issue 3838): DLSS-G gets the game's camera. With a
-    // camera that never moves (larpcity/larp#554, what this was until exe 7D60FEA6) a driven
-    // car's bumper and wheels flickered in generated frames. `LARP_SLFG_MATRICES=0` gives the
-    // still camera back for a comparison; so does a camera with a number that is not finite.
-    if flag("LARP_SLFG_MATRICES", 1) == 0 || !camera_is_finite(&constants) {
+    // The game's camera and its move since the last frame (LarpCity #3838: with a camera
+    // standing still reflections and edges ghosted, a driven car's bumper and wheels
+    // flickered). `LARP_SLFG_MATRICES=0` gives the still one (larpcity/larp#554); a camera
+    // with a number that is not finite is never given.
+    if !real_camera_wanted() || !camera_is_finite(&constants) {
         still_camera(&mut constants, inputs.vectors_size, inputs.depth_inverted);
     }
     if !crate::streamline::set_constants(frame, &constants) {
@@ -1953,6 +1979,8 @@ fn in_front() -> bool {
 const SKODAR_KEEP: usize = 8;
 static SKODAR_KEPT: Mutex<std::collections::VecDeque<Option<Arc<InputCopies>>>> =
     Mutex::new(std::collections::VecDeque::new());
+/// The camera of the frame Skodar was given last: None after a frame it got none for.
+static SKODAR_EARLIER: Mutex<Option<View>> = Mutex::new(None);
 /// Copies taken in turn for Skodar: Streamline reads a pair later than the present.
 static SKODAR_RING: Mutex<(Vec<Arc<InputCopies>>, usize)> = Mutex::new((Vec::new(), 0));
 const SKODAR_SETS: usize = 4;
@@ -1985,14 +2013,28 @@ fn present_skodar(
     if inputs.as_ref().is_some_and(|i| i.reset) {
         RESETS.fetch_add(1, Relaxed);
     }
+    // The camera and its move from the frame before; a frame without one (a menu, a load,
+    // a record that is not a camera) starts the history anew.
+    let (camera, anew) = {
+        let mut earlier = held(&SKODAR_EARLIER);
+        let view = inputs
+            .as_ref()
+            .filter(|_| count > 0 && real_camera_wanted())
+            .and_then(|i| i.camera.as_ref().and_then(|c| View::of(c, i.planes, i.fov, i.depth_inverted)));
+        let before = *earlier;
+        let camera = view.and_then(|v| moving_camera(&v, &before.unwrap_or(v)));
+        *earlier = view.filter(|_| camera.is_some());
+        (camera, camera.is_some() && before.is_none())
+    };
     let frame = inputs.as_ref().map(|i| crate::skodar::Frame {
+        camera,
         depth: &i.copies.depth,
         vectors: &i.copies.vectors,
         render: i.render,
         vectors_size: i.vectors_size,
         vectors_scale: i.vectors_scale,
         jitter: i.jitter,
-        reset: i.reset,
+        reset: i.reset || anew,
         planes: i.planes,
         fov: i.fov,
         depth_inverted: i.depth_inverted,
@@ -2181,5 +2223,33 @@ mod hudless_tests {
         assert!(hudless_drawn([2560, 1440], [2560, 1440], true));
         assert!(hudless_drawn([1280, 720], [2560, 1440], false));
         assert!(hudless_drawn([1280, 720], [2560, 1440], true));
+    }
+}
+
+#[cfg(test)]
+mod moving_camera_tests {
+    use super::*;
+
+    fn view(x: f32) -> View {
+        let matrix = [[1.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 1.0, 0.0], [x, 2.0, 3.0, 1.0]];
+        let camera = Camera { matrix, near: 0.1, far: 1000.0, fov_degrees: 60.0, aspect: 16.0 / 9.0 };
+        View::of(&camera, [0.1, 1000.0], 60f32.to_radians(), true).expect("a camera")
+    }
+
+    #[test]
+    fn a_camera_that_moved_has_a_reprojection_and_its_inverse() {
+        let off = |m: &[[f32; 4]; 4]| {
+            (0..4).flat_map(|i| (0..4).map(move |j| (i, j))).map(|(i, j)| (m[i][j] - f32::from(u8::from(i == j))).abs()).fold(0.0, f32::max)
+        };
+        let still = moving_camera(&view(0.0), &view(0.0)).expect("finite");
+        assert!(off(&still.to_prev_clip) < 1e-4);
+        let moved = moving_camera(&view(1.0), &view(0.0)).expect("finite");
+        assert!(off(&moved.to_prev_clip) > 1e-2);
+        let there_and_back: [[f32; 4]; 4] = std::array::from_fn(|i| {
+            std::array::from_fn(|j| (0..4).map(|k| moved.to_prev_clip[i][k] * moved.prev_to_clip[k][j]).sum())
+        });
+        assert!(off(&there_and_back) < 1e-2, "{there_and_back:?}");
+        assert_eq!(moved.position, [1.0, 2.0, 3.0]);
+        assert_eq!(moved.forward, [0.0, 0.0, -1.0]);
     }
 }

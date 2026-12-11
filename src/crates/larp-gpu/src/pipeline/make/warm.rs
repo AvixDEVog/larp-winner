@@ -56,7 +56,8 @@ fn mode() -> Mode {
     static MODE: OnceLock<Mode> = OnceLock::new();
     *MODE.get_or_init(|| {
         let asked = match std::env::var("LARP_WARM").as_deref().map(str::trim) {
-            Err(_) | Ok("") | Ok("0") => Mode::Off,
+            // GIMZZY: `full` is the same as unset: every listed and created pipeline is warmed.
+            Err(_) | Ok("") | Ok("0") | Ok("full") => Mode::Off,
             Ok("report") => Mode::Report,
             Ok("used") => Mode::Used,
             Ok("used_only") => Mode::UsedOnly,

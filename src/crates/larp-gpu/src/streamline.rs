@@ -844,11 +844,22 @@ pub(crate) fn dlssg(on: bool, count: u32) -> bool {
     // SAFETY: options of the SDK's layout, alive for the call.
     let result = unsafe { (api.dlssg_set_options)(&viewport, &options) };
     said("slDLSSGSetOptions", result);
-    if result == 0 {
+    if dlssg_ok(result) {
         GIVEN.store(key, Relaxed);
         tracing::debug!(on, count, "Streamline: DLSS-G options given");
     }
-    result == 0
+    dlssg_ok(result)
+}
+
+/// `sl::Result::eWarnOutOfVRAM`: a warning, not a failure.
+const RESULT_WARN_OUT_OF_VRAM: i32 = 39;
+
+/// Whether a DLSS-G call did its work: with the warning that video memory is short (a card
+/// of 8 GB past about 7 GB in use) the options are set and the state is filled all the same.
+/// Read as a failure it left the state unknown, and frame generation was then taken for
+/// stuck and switched off again and again (VODKA 0.5.4).
+const fn dlssg_ok(result: i32) -> bool {
+    result == 0 || result == RESULT_WARN_OUT_OF_VRAM
 }
 
 /// DLSS-G's state: its status bits (`DLSSGStatus`, 0 fine), the frames it
@@ -873,7 +884,7 @@ pub(crate) fn dlssg_state() -> Option<(u32, u32, u32)> {
     // SAFETY: a state of the SDK's layout for it to write; no options.
     let result = unsafe { (api.dlssg_get_state)(&viewport, &mut state, std::ptr::null()) };
     said("slDLSSGGetState", result);
-    (result == 0).then_some((state.status, state.num_frames_actually_presented, state.num_frames_to_generate_max))
+    dlssg_ok(result).then_some((state.status, state.num_frames_actually_presented, state.num_frames_to_generate_max))
 }
 
 /// What `slReflexGetState` gave: whether low latency and the report are

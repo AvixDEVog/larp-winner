@@ -83,6 +83,32 @@ extern "system" fn completed(this: This) -> u64 {
 pub(crate) fn value(this: This) -> u64 {
     fence(this).value.load(Ordering::Acquire)
 }
+
+/// Owned COM reference to a [`Fence`], preventing use-after-free when a queue
+/// holds a `Wait` or `Signal` after the title releases its own reference
+/// (LarpCity #3033, ported from vodka).
+pub(crate) struct FenceRef(usize);
+
+impl FenceRef {
+    pub(crate) fn retain(this: This) -> Self {
+        object::add_ref(this);
+        Self(this as usize)
+    }
+
+    pub(crate) fn as_this(&self) -> This {
+        self.0 as This
+    }
+
+    pub(crate) fn addr(&self) -> usize {
+        self.0
+    }
+}
+
+impl Drop for FenceRef {
+    fn drop(&mut self) {
+        release(self.as_this());
+    }
+}
 impl Fence {
     /// Blocks until `self.value` reaches at least `value` (`SetEventOnCompletion`
     /// with a null event handle). Invokes `settle` once without holding

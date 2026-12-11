@@ -83,6 +83,23 @@ The working source repository's first commit is GIMZZY V4.0.4 as shipped. There,
 | Half-size FFT convolver for audio | `crates/larp-hle/src/modules/dsp.rs` |
 | Multiply rule switch in the shader translator (`LARP_LEGACY_MUL=exact\|near\|plain`; `exact` is the default and the only one in use) | `crates/larp-shader/src/emit/mod.rs`, `emit/lower.rs`, `lib.rs` |
 
+### Controllers (1.6.0)
+
+| Feature | Switch | Files |
+|---|---|---|
+| **PlayStation pads read over HID**: VODKA 0.5.4's reader for DualSense, DualSense Edge and DualShock 4 (USB and Bluetooth, no SDL3), fitted to our hub, which still follows the pad last moved. Trigger motors offered to the game, rumble in the trigger and light bar report, release on every way out | `LARP_DS_SDL=1` gives the pads back to SDL3 (F10: PlayStation pad reader) | `crates/larp-hle/src/modules/gameinput.rs`, `gameinput/playstation.rs`, `ps5_trigger.rs`, `sdl.rs`, `kernel.rs`, `d3d12x.rs` |
+| **Touchpad swipes** as D-pad, `split` for a Menu half | `LARP_DS_TOUCHPAD` (F10: PlayStation touchpad) | `gameinput/touchpad.rs` |
+| **Trigger strength**; light bar `game`; our light bar rule kept (a colour at rest, the game's colours over it) | `LARP_DS_TRIGGER_STRENGTH`, `LARP_DS_LIGHTBAR` | `gameinput/playstation.rs`, `crates/larp-game/src/settings.rs` |
+| **Key icons `auto`**: by the pad connected at the start | settings.ini `key_icons = auto` | `crates/larp-hle/src/settings.rs`, `gameinput.rs` |
+
+### Taken from GIMZZY 4.5.2 and VODKA 0.5.4 (1.6.0)
+
+The base moved under us once, on the owner's request: GIMZZY 4.5.2's code was merged three-way
+(154 files) and parts of VODKA 0.5.4 were brought in by hand. `CHANGELOG.md` and
+`CHANGES-WINNER.md` (After 1.5.2) list what and where. Ours added on top of those parts:
+`LARP_COMPILE_MEMORY_GUARD` (VODKA's wait without its cap on the worker count),
+`LARP_KEEP_AWAKE`, `LARP_RESIDENCY_ALIAS_POOL`, `LARP_ALIAS_OVERLAP_LIMIT` (VODKA's, on).
+
 ### Modding hooks
 
 | Feature | Switch | Files |

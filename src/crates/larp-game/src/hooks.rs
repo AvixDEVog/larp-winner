@@ -1212,6 +1212,20 @@ pub struct Hooks {
     /// 256 bytes, which a constant buffer view on the PC must.
     pub first_person: Option<FirstPerson>,
     pub constant_alignments: &'static [usize],
+    // From SAS CNF LARP 1.6 (larp-amd 4.6.1): the camera frame's turn limit
+    // (`CameraFrame::turn_limit` there; only the patch is ported).
+    /// In the title's set-up of a viewport from its camera frame
+    /// (`(viewport, frame)`, title+0x874E80, once a frame; the viewport keeps
+    /// the last frame's camera, +0x830, from which the motion vectors are
+    /// made): the jump to where the last frame's camera is turned towards
+    /// this one when the turn between them is above a rate (about 330
+    /// degrees a second) times the frame's time. The motion vectors of such
+    /// a frame are short: at 30 degrees a frame 105 pixels where 530 are
+    /// true (frames recorded in the title, 2026-12-08). Upscalers and frame
+    /// generation take them for the truth and draw things twice. The jump
+    /// becomes nops of its length: the way of a slow turn
+    /// (`apps/larp` hooks' `turn_limit`, `LARP_TURN_LIMIT=1` leaves it).
+    pub turn_limit: Option<Load>,
 }
 
 /// Dynamic weather progression and seasonal schedule fixes (`apps/larp` `weather.rs`).
@@ -1416,6 +1430,8 @@ const HOOKS: &[Hooks] = &[Hooks {
         ],
     }),
     blake3: "b99f876b74d4a77f03af5f878223b27bd647b5c35a79d5decd9f716504239e93",
+    // From SAS CNF LARP 1.6 (larp-amd 4.6.1): ja +326h becomes nops.
+    turn_limit: Some(Load { rva: 0x87_52D4, old: &[0x0F, 0x87, 0x26, 0x03, 0, 0], new: &[0x90; 6] }),
     first_person: Some(FirstPerson {
         // push r15, r14, rsi, rdi, rbx.
         select: Function { rva: 0x83_17A0, entry: &[0x41, 0x57, 0x41, 0x56, 0x56, 0x57, 0x53], rip_relative: &[] },
@@ -2116,4 +2132,19 @@ pub struct FirstPerson {
 /// The hooks of the build with this BLAKE3 hash, if we have any for it.
 pub fn hooks(blake3_hex: &str) -> Option<&'static Hooks> {
     HOOKS.iter().find(|h| h.blake3.eq_ignore_ascii_case(blake3_hex))
+}
+
+#[cfg(test)]
+mod turn_limit_tests {
+    // From SAS CNF LARP 1.6 (larp-amd 4.6.1): the fast-turn patch's bytes.
+    #[test]
+    fn the_turn_limit_patch_is_a_whole_ja_rel32_made_nops() {
+        let h = super::hooks("b99f876b74d4a77f03af5f878223b27bd647b5c35a79d5decd9f716504239e93").expect("the known build");
+        let l = h.turn_limit.expect("its turn limit");
+        assert_eq!(l.rva, 0x87_52D4);
+        // `ja rel32` (0F 87, then +326h): six bytes, compared before the write.
+        assert_eq!(l.old, &[0x0F, 0x87, 0x26, 0x03, 0x00, 0x00]);
+        assert_eq!(l.new.len(), l.old.len());
+        assert!(l.new.iter().all(|&b| b == 0x90));
+    }
 }

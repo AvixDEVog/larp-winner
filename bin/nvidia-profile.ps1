@@ -113,7 +113,7 @@ try {
         if (-not (Test-Path $backup)) { Write-Host "no ${backup}: nothing to put back" }
         else {
             $profileName, $old, $made = (Get-Content $backup -TotalCount 1) -split '\|'
-            if ($made -eq 'made') { if ($cnf -ne [IntPtr]::Zero) { [Drs]::Delete($cnf) } }
+            if ($made -eq 'made') { $m = [Drs]::Find($profileName); if ($m -ne [IntPtr]::Zero) { [Drs]::Delete($m) } }
             else {
                 $p = [Drs]::Find($profileName)
                 if ($p -eq [IntPtr]::Zero) { throw "the profile '$profileName' is gone" }

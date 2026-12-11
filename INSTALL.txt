@@ -37,7 +37,10 @@ FRAME GENERATION 3X AND UP, OR ON RTX 20/30 CARDS (MFG UNLOCKER)
   never tried with this build on an RTX 20, 30 or 40.
 
 CONTROLLERS
-  Xbox pads, the DualShock 4 and the DualSense work (through SDL3, in bin\). From 1.5.1 the
+  Xbox pads work through SDL3 (in bin\). From 1.6.0 the DualSense, DualSense Edge and DualShock 4
+  are read by the program itself over USB or Bluetooth (triggers, light bar, rumble, touchpad
+  swipes; not yet tried on a pad); F10 > PlayStation pad reader > sdl gives them back to SDL3.
+  From 1.5.1 the
   game follows the pad you last touched. Before, a second device that Windows lists as a pad
   (flight stick, pedals, wheel, a virtual pad) could hold the sticks: the character walked in
   circles and your own pad did nothing. If the game still moves by itself, unplug other game

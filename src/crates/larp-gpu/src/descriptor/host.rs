@@ -477,7 +477,10 @@ impl HostHeap {
         };
         let strides = table("element strides by view heap slot");
         let shifts = table("raw view shifts by view heap slot")
-            .map(|(buffer, gpu, data)| (buffer, gpu, std::sync::Arc::new(Shifts::new(data as *mut u32))));
+            .map(|(buffer, gpu, data)| {
+                let shifts = std::sync::Arc::new(Shifts::new(buffer.clone(), data as *mut u32));
+                (buffer, gpu, shifts)
+            });
         // A view heap: [0, count) the title's, `title_null` null, the single
         // slots, the staged views, null to the end.
         let (dynamic, dynamic_base) = if sampler {
@@ -535,7 +538,10 @@ impl HostHeap {
         // used-resource entry names) read a wild address. Every slot starts
         // null instead.
         let started = std::time::Instant::now();
-        if let Err(e) = h.fill_null(kind, size) {
+        // A sampler heap's slots past the title's hold the linear sampler written above and keep
+        // it (larpcity/larp #4133): only the title's own start as the point one.
+        let nulls = if sampler { count.min(size) } else { size };
+        if let Err(e) = h.fill_null(kind, nulls) {
             tracing::warn!(error = %e, "host descriptor heap: its slots not made null");
         }
         tracing::debug!(ms = started.elapsed().as_millis(), "host descriptor heap: its slots made null");
@@ -2461,12 +2467,15 @@ fn raw_window(offset: u64, first: u64, count: u32, element: u32) -> Option<(u64,
 /// dword is stored only when its slot's shift changes, and the table is
 /// never read back.
 pub(crate) struct Shifts {
+    /// The resource whose mapping `card` is: kept for as long as the table is, which the
+    /// staged views' region holds past its heap (larp #5488, as VODKA 0.5.3 has it).
+    _buffer: ID3D12Resource,
     card: *mut u32,
     /// The shift each dword holds (0, 4, 8 or 12: `raw_window`).
     held: Box<[std::sync::atomic::AtomicU8]>,
 }
-// SAFETY: the mapping stands for the run; a slot's dword has one writer at a
-// time ([`write_shift`]).
+// SAFETY: the mapping stands while `_buffer` does; a slot's dword has one
+// writer at a time ([`write_shift`]).
 unsafe impl Send for Shifts {}
 // SAFETY: as above.
 unsafe impl Sync for Shifts {}
@@ -2477,10 +2486,11 @@ unsafe impl Sync for Shifts {}
 static SHIFTS_SET: [std::sync::atomic::AtomicU64; 2] = [const { std::sync::atomic::AtomicU64::new(0) }; 2];
 
 impl Shifts {
-    /// Over the table mapped at `card`: `SLOT_STRIDES_COUNT` dwords of zero.
-    fn new(card: *mut u32) -> Self {
+    /// Over the table mapped at `card`, the mapping of `buffer`: `SLOT_STRIDES_COUNT` dwords
+    /// of zero.
+    fn new(buffer: ID3D12Resource, card: *mut u32) -> Self {
         let held = (0..larp_shader::emit::SLOT_STRIDES_COUNT).map(|_| std::sync::atomic::AtomicU8::new(0)).collect();
-        Self { card, held }
+        Self { _buffer: buffer, card, held }
     }
 }
 

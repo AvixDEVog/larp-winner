@@ -237,6 +237,8 @@ pub extern "system" fn OutputDebugStringW(text: *const u16) {
 /// the code and the caller, then exits on the host.
 pub extern "C" fn exit(code: i32) -> ! {
     tracing::info!(code, from = %host::callers(), "title: exits");
+    // The pad's triggers let go and its motors stop on this way out too (VODKA 0.5.4).
+    super::gameinput::release_dualsense();
     larp_gpu::pipeline::save_pipeline_cache();
     host::exit(code)
 }
@@ -320,6 +322,7 @@ extern "system" fn report_unhandled(info: *const c_void) -> i32 {
 pub extern "system" fn TerminateProcess(process: *mut c_void, code: u32) -> i32 {
     if process as isize == -1 {
         tracing::info!(code, from = %host::callers(), "title: terminates the process");
+        super::gameinput::release_dualsense();
     }
     host::terminate_process(process, code)
 }

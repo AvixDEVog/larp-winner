@@ -52,12 +52,6 @@
     // out tile by tile in dark blocks on foliage, fences and clothes, on an RTX 4080 under
     // Proton. The stripped form keeps the 64 console lanes of a wave together and leaves them
     // out of the skips; with it the blocks are gone (seen in game, 2026-12-05).
-    0xf133e35efed2a48a, // CS_ShadowRenderTiledCascadesAlphaCBPPPC (without skips, scalars followed)
-    0x20b78ee12ecdb57d, // CS_ShadowRenderTiledCascadesCBPPPC (without skips, scalars followed)
-    0xce79e9eba7ae0348, // CS_ShadowRenderTiledCascadesPPPC (without skips, scalars followed)
-    0xfa0bd10a35bfef3c, // CS_ShadowRenderTiledMiscAlphaPPPC (without skips, scalars followed)
-    0x922e1d0ee1e19a85, // CS_ShadowRenderTiledCascadesAlphaCB (without skips, scalars followed)
-    0xbe6ce5d849d51127, // CS_ShadowRenderTiledCascadesCB (without skips, scalars followed)
     0xd7db57731ada919b, // CS_ShadowRenderTiledCascadesAlphaPPPC (without skips, scalars followed; 316 branches left out)
     0xab5455fc6abb804f, // CS_ShadowRenderTiledCascadesAlpha (without skips, scalars followed; 163 branches left out)
     0x191ecaed66eea3b1, // CS_ShadowRenderTiledCascades (without skips, scalars followed; 161 branches left out)

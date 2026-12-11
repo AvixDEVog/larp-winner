@@ -1701,6 +1701,7 @@ void comp_main()
         uint _1872 = _1871 ? _1819 : _1862;
         uint _1873 = _1871 ? _1818 : _1865;
         uint _1874 = _1871 ? _1820 : _1863;
+        GroupMemoryBarrierWithGroupSync();
         uint _13533;
         uint _13534;
         uint _13535;
@@ -2933,10 +2934,10 @@ void comp_main()
                         _rpH.zero_term = float3(asfloat(_2878), asfloat(_2879), asfloat(_2880));
                         // The structure in the view-heap slot of light record +0x60 bits 0-23 (0x1D44); title slot i is host
                         // slot i. Departure: a slot past the title's area (606782, where the
-                        // translation clamps view slots), or one that shows no host structure (shows_structure), is not traced: the ray misses.
+                        // translation clamps view slots) is not traced: the ray misses.
                         uint _rsH = asuint(asfloat(heap_srv_raw(_1936).Load<uint>(shifted(_1936, (min((_219 + 96u), 2147483584u) >> 2u) * 4 + 0)))) & 16777215u;
                         ShadowRaysHit _rhH = shadow_rays_miss(asfloat(_2934));
-                        if (shows_structure(_rsH))
+                        if (_rsH < 606782u)
                         {
                             RaytracingAccelerationStructure _rsS = ResourceDescriptorHeap[_rsH];
                             _rhH = shadow_rays_trace(_rsS, float3(asfloat(_2878), asfloat(_2879), asfloat(_2880)), _2912, float3(asfloat(_2768), asfloat(_2770), asfloat(_2772)), asfloat(_2934), _rpH, _74);
@@ -3445,6 +3446,7 @@ void comp_main()
             _13537 = _16012;
             _13538 = _16020;
         }
+        GroupMemoryBarrierWithGroupSync();
         uint _13544 = min(asuint(asfloat(_54.Load<uint>((_180 >> 2u) * 4 + 0))), 999999u);
         precise float _13545 = _308 - _983;
         precise float _13546 = _302 - _970;
@@ -3749,8 +3751,8 @@ void comp_main()
                         precise float _14213 = 0.01587301678955554962158203125f * _14212;
                         float _14216 = (_14212 == 0.0f) ? 0.0f : _14213;
                         precise float _14220 = _14216 * _14216;
-                        _15970 = asuint(float(((_14207 >> 6u) & 3u) & 255u));
-                        _15971 = asuint((_14216 == 0.0f) ? 0.0f : _14220);
+                        _15970 = asuint(3.0f); // larp: the atlas the light draws read holds plain visibility, no class: a settled history
+                        _15971 = asuint(0.0039215688593685626983642578125f * float(_14207 & 255u)); // larp: plain visibility round(255 v)
                     }
                     else
                     {
@@ -3976,6 +3978,7 @@ void comp_main()
         float _14882 = asfloat(_14881);
         float _14883 = min(_14882, 0.0f);
         uint _14893 = WaveReadLaneFirst(uint(((_14881 & 2147483647u) > 2139095040u) ? min(_14883, 64.0f) : max(_14883, min(max(_14882, 0.0f), 64.0f))));
+        GroupMemoryBarrierWithGroupSync();
         if (0u == ((_115 << 3u) + _110))
         {
             heap_rwtex2d(min(asuint(asfloat(_54.Load<uint>((min((((_116 + 512u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0))), 999999u))[uint2(_274, _275)] = asfloat(_14893).xxxx;
@@ -4102,6 +4105,7 @@ void comp_main()
         GroupMemoryBarrierWithGroupSync();
         float _15157 = float(_14790);
         float _15158 = float(_14767);
+        GroupMemoryBarrierWithGroupSync();
         precise float _15161 = 0.0039215688593685626983642578125f * _15157;
         precise float _15164 = 0.5f + _15158;
         uint _15166 = uint(_15164);
@@ -4122,7 +4126,7 @@ void comp_main()
             uint _15254 = (((4u & (~(_141 << 2u))) + 4u) * (_15168 - (_15235 * _15199))) + _197;
             float _15255 = asfloat((((3u < _15166) ? 3u : _15166) << 6u) | uint(mad(63.0f, sqrt((_15157 == 0.0f) ? 0.0f : _15161), 0.5f)));
             heap_rwtex2d(min(asuint(asfloat(_54.Load<uint>((min((((_116 + 576u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0))), 999999u))[uint2(_15254, _15252)] = _15255.xxxx;
-            heap_rwtex2d(min(asuint(asfloat(_54.Load<uint>((min((((_116 + 608u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0))), 999999u))[uint2(_15254, _15252)] = _15255.xxxx;
+            heap_rwtex2d(min(asuint(asfloat(_54.Load<uint>((min((((_116 + 608u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0))), 999999u))[uint2(_15254, _15252)] = asfloat(uint(mad(255.0f, saturate((_15157 == 0.0f) ? 0.0f : _15161), 0.5f))).xxxx; // larp: the light draws' copy as plain visibility round(255 v), as they read it (and as flat tiles are); the filter's input (+576) keeps the packed code
         }
     }
 }

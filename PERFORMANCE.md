@@ -161,6 +161,35 @@ What that says:
 - 60 needs the frame at 16.7 ms: a third less card work than anything above reaches, and in the
   dense stretch a faster title and submit path as well. Nothing the port can switch gets there.
 
+### GIMZZY 4.5.2's translator and shaders merged: 42.5 to 47.5 fps (10 Dec 2026, exe 89F3AD99)
+
+Same session, 2560x1440 output, DLSS as set, frame generation off, cap 144, the 4,699 m bench lap.
+The merged exe ran with `LARP_F16_NATIVE=1` (GIMZZY 4.5.2's package has it on).
+
+| Run | Exe | Lap | fps | median ms | p99 ms | 1 % low |
+|---|---|---|---|---|---|---|
+| `20261210-204739-v160-base152` | `50FA0927` (1.5.2) | valid | 42.5 | 22.95 | 34.77 | 28.8 |
+| `20261210-201331-v160-compile` | `89F3AD99` (merge) | valid | 47.5 | 20.10 | 36.15 | 27.7 |
+| `20261210-204029-v160-lap` | `89F3AD99` (merge) | polluted (one respawn) | 48.0 | 19.84 | 35.12 | 28.5 |
+| `20261210-210252-v160-vodka` | `B69674C3` (1.6.0, with VODKA's parts) | valid | 47.7 | 19.63 | 37.65 | 26.6 |
+| `20261210-210930-v160-vodka2` | `B69674C3` (1.6.0, with VODKA's parts) | valid | 49.2 | 19.33 | 34.14 | 29.3 |
+
+- The first 45 s of the lap (the dense stretch): 39.1 fps for 1.5.2; 44.4 and 41.6 for the merge;
+  43.5 and 45.3 for 1.6.0.
+- The card was busy 85 % (1.5.2) and 88 to 92 % (merge) of the time by the port's count.
+- The tail did not move: p99 and the 1 % low are within the noise of single laps.
+- Three valid laps of the new code (47.5, 47.7, 49.2) against two of 1.5.2 today (42.5, 43.3): the
+  gain is outside the spread of repeat laps. All in one session on one PC.
+- VODKA's parts changed nothing that can be told from the merge alone: 47.7 and 49.2 against 47.5.
+  Frames over 33.3 ms in a lap ran from 163 to 423 across the four laps of new code (181 for
+  1.5.2): single laps do not settle the tail.
+- With the overlap limit the alias pool's heap is 1,275 MB (582 MB without it).
+- Not separated: the share of the 16-bit switch. Not explained: which merged part gives the gain.
+- The first frame of a start took 6.1 and 6.5 s inside the NVIDIA driver's cache storage on the
+  two starts after the new compile (0.8 s for 1.5.2), on the loading screen. The two starts after
+  those had no frame over 1.3 s.
+- The first start compiled every shader again: 22 minutes.
+
 ### An adaptive render size was built and taken out the same day (10 Dec 2026, exe 23F8CC6A)
 
 A rule that stepped the render size down while the card could not hold the cap and up again when
@@ -231,6 +260,15 @@ Rules for reporting:
 
 ## Needs manual play testing right now
 
+- Exe `B69674C3` (1.6.0), with a DualSense or DualShock 4, over USB and over Bluetooth: do the
+  sticks and buttons work at all; trigger effects (weapons, the vehicle notch); rumble; the light
+  bar (magenta at rest, the game's colours over it); touchpad swipes as D-pad; do the triggers
+  let go when the game closes. If the pad does nothing: F10 > PlayStation pad reader > sdl, or
+  `LARP_DS_SDL=1` in `bin\extra-env.txt`. None of this was tried on a pad.
+- Exe `B69674C3`: shadows, texture sharpness under DLSS, ghosting on fast turns and with frame
+  generation, cutscene and phone call sound (all from GIMZZY 4.5.2's changes, measured for speed only).
+- Exe `B69674C3` on a card of 8 GB: halos at water edges, and frame generation staying on when
+  video memory is full.
 - Exe `55DA99BC` (1.5.0) is `893B8013` with the build's name changed; the list below applies to it.
 - The start menu's new default (the screen's own resolution): is the picture sharper, and what
   does it cost in frame rate on the same route?

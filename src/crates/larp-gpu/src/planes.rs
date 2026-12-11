@@ -61,6 +61,31 @@ float3 linear_to_pq(float3 nits) {
     float3 p = pow(y, 0.1593017578125);
     return pow((0.8359375 + 18.8515625 * p) / (1.0 + 18.6875 * p), 78.84375);
 }
+float4 encode_output(float4 col) {
+    // flags & 2: SDR UI plane over HDR10 PQ back buffer (un-premultiply before sRGB->PQ, then re-premultiply)
+    if ((flags & 2u) != 0u) {
+        float alpha = saturate(col.a);
+        float3 straight = col.rgb / max(alpha, 1e-4);
+        float3 lin709 = pow(saturate(straight), 2.2);
+        float3 lin2020 = float3(
+            0.6274039 * lin709.r + 0.3292830 * lin709.g + 0.0433131 * lin709.b,
+            0.0690973 * lin709.r + 0.9195404 * lin709.g + 0.0113623 * lin709.b,
+            0.0163914 * lin709.r + 0.0880133 * lin709.g + 0.8955953 * lin709.b
+        );
+        col.rgb = linear_to_pq(lin2020 * paper_white_nits) * alpha;
+        col.a = alpha;
+        return col;
+    }
+    if (exposure_mul != 1.0) {
+        if ((flags & 1u) != 0u) {
+            col.rgb = linear_to_pq(pq_to_linear(col.rgb) * exposure_mul);
+        } else {
+            float3 lin = pow(max(col.rgb, 0.0), 2.2) * exposure_mul;
+            col.rgb = pow(saturate(lin), 1.0 / 2.2);
+        }
+    }
+    return col;
+}
 float4 texel(Corner c) : SV_Target {
     float4 col = plane.Sample(stretch, c.uv);
     // flags & 4: speckle filter, never on a blended plane: lone bright or dark pixels, against
@@ -105,29 +130,7 @@ float4 texel(Corner c) : SV_Target {
             if (lc > dot(rmx, luma) * 1.6 + 0.10) col.rgb = rsum / 16.0;
         }
     }
-    // flags & 2: SDR UI plane over HDR10 PQ back buffer (un-premultiply before sRGB->PQ, then re-premultiply)
-    if ((flags & 2u) != 0u) {
-        float alpha = saturate(col.a);
-        float3 straight = col.rgb / max(alpha, 1e-4);
-        float3 lin709 = pow(saturate(straight), 2.2);
-        float3 lin2020 = float3(
-            0.6274039 * lin709.r + 0.3292830 * lin709.g + 0.0433131 * lin709.b,
-            0.0690973 * lin709.r + 0.9195404 * lin709.g + 0.0113623 * lin709.b,
-            0.0163914 * lin709.r + 0.0880133 * lin709.g + 0.8955953 * lin709.b
-        );
-        col.rgb = linear_to_pq(lin2020 * paper_white_nits) * alpha;
-        col.a = alpha;
-        return col;
-    }
-    if (exposure_mul != 1.0) {
-        if ((flags & 1u) != 0u) {
-            col.rgb = linear_to_pq(pq_to_linear(col.rgb) * exposure_mul);
-        } else {
-            float3 lin = pow(max(col.rgb, 0.0), 2.2) * exposure_mul;
-            col.rgb = pow(saturate(lin), 1.0 / 2.2);
-        }
-    }
-    return col;
+    return encode_output(col);
 }
 // A plane larger than the target: each target pixel is the average of the
 // plane's texels under its footprint, each weighted by how much of it is
@@ -155,7 +158,7 @@ float4 area(Corner c) : SV_Target {
             total += k;
         }
     }
-    return sum / max(total, 1e-6);
+    return encode_output(sum / max(total, 1e-6));
 }
 // LARP Winner: one of the layer's own panels (`crate::overlay`), drawn over
 // its place in the target texel for texel. The panel's texels are display

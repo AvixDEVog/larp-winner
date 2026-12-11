@@ -3374,10 +3374,10 @@ void comp_main()
                         _rpH.zero_term = float3(asfloat(_2926), asfloat(_2927), asfloat(_2928));
                         // The structure in the view-heap slot of light record +0x60 bits 0-23 (0x1DE8); title slot i is host
                         // slot i. Departure: a slot past the title's area (606782, where the
-                        // translation clamps view slots), or one that shows no host structure (shows_structure), is not traced: the ray misses.
+                        // translation clamps view slots) is not traced: the ray misses.
                         uint _rsH = asuint(asfloat(heap_srv_raw(_2009).Load<uint>(shifted(_2009, (min((_209 + 96u), 2147483584u) >> 2u) * 4 + 0)))) & 16777215u;
                         ShadowRaysHit _rhH = shadow_rays_miss(asfloat(_2990));
-                        if (shows_structure(_rsH))
+                        if (_rsH < 606782u)
                         {
                             RaytracingAccelerationStructure _rsS = ResourceDescriptorHeap[_rsH];
                             _rhH = shadow_rays_trace(_rsS, float3(asfloat(_2926), asfloat(_2927), asfloat(_2928)), _2968, float3(_2814, _2816, _2818), asfloat(_2990), _rpH, _74);
@@ -7151,8 +7151,7 @@ void comp_main()
         uint _22358 = _22317 ? 0u : asuint(((_22350 == 0.0f) || (_22351 == 0.0f)) ? 0.0f : _22352);
         float _22359 = asfloat(_22358);
         float _22360 = min(_22359, 0.0f);
-        uint _22369_c = uint(((_22358 & 2147483647u) > 2139095040u) ? min(_22360, 64.0f) : max(_22360, min(max(_22359, 0.0f), 64.0f)));
-        uint _22369 = _22369_c;
+        uint _22369 = uint(((_22358 & 2147483647u) > 2139095040u) ? min(_22360, 64.0f) : max(_22360, min(max(_22359, 0.0f), 64.0f)));
         heap_rwtex2d(min(asuint(asfloat(_54.Load<uint>((min((((_118 + 512u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0))), 999999u))[uint2(_287, _286)] = asfloat(_22369).xxxx;
         uint4 _22390 = asuint(table_cbv(asuint(asfloat(_54.Load<uint>((_126 >> 2u) * 4 + 0))), 5u));
         uint _22391 = _22390.y;

@@ -391,11 +391,12 @@ pub(crate) fn may_grow(bytes: u64) -> bool {
 /// unset it is the four fifths).
 pub(crate) fn may_place(bytes: u64) -> bool {
     let Some(f) = figures() else { return true };
-    let may = f.used + PLACED_SINCE.load(Relaxed) + bytes <= placeline::line_for(f.budget);
-    if may {
-        PLACED_SINCE.fetch_add(bytes, Relaxed);
-    }
-    may
+    // Checked and counted in one step: two threads cannot both take the last of the room
+    // (larp-amd PR 727, TibixDev).
+    let line = placeline::line_for(f.budget);
+    PLACED_SINCE
+        .fetch_update(Relaxed, Relaxed, |since| (f.used + since + bytes <= line).then_some(since + bytes))
+        .is_ok()
 }
 
 /// Whether the host copies of the title's alias pool share memory as the

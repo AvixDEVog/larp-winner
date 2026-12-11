@@ -216,6 +216,13 @@ impl Pending {
             }
             made = host();
         }
+        // bandaid (`LARP_MESH_WARM=1`): a mesh pipeline made in play on a pipeline worker is drawn with once
+        // into a list that never runs, so that the driver's compile of it happens here and not at its first draw.
+        if let Some(p) = made.as_ref() {
+            if p.mesh && mesh_warm() && WORKER_THREAD.get() && !HOLD.load(Ordering::Relaxed) {
+                warm_mesh(p);
+            }
+        }
         let compute = made.is_some() && self.computes();
         let keep = made.is_none() || compute || quad || {
             let _queue = QUEUE.lock().unwrap_or_else(|e| e.into_inner());
@@ -261,6 +268,16 @@ impl Pending {
     /// Whether it is a compute pipeline.
     fn computes(&self) -> bool {
         matches!(self.shaders.as_slice(), [only] if only.stage == "compute")
+    }
+
+    /// What the host driver compiles for it, one key per shader ([`Queue::pop`]):
+    /// the shared container (never freed), and the low bit for a quad mask
+    /// variant's pixel stage, which is a program of its own.
+    fn stage_keys(&self) -> impl Iterator<Item = usize> + '_ {
+        let quad = self.base.is_some();
+        self.shaders
+            .iter()
+            .map(move |s| Arc::as_ptr(s) as usize | usize::from(quad && s.stage == "pixel"))
     }
 
     /// Whether what a draw or dispatch with it would have written can be
@@ -1375,7 +1392,17 @@ const QUEUED: u8 = 1;
 const REQUESTED: u8 = 2;
 const MAKING: u8 = 3;
 
+/// How far into the queued [`Queue::pop`] looks for a pipeline whose new
+/// shaders no other worker is compiling (LarpCity #4434, aptenstudio).
+const GRAPHICS_SCAN: usize = 256;
+
 struct Queue {
+    /// Every shader a popped pipeline had ([`Pending::stage_keys`]): the
+    /// first pipeline with one has the driver compile it.
+    started: std::collections::BTreeSet<usize>,
+    /// Of those, the ones the first pipeline is still being made with, and
+    /// by which worker: until that worker pops again ([`Queue::done`]).
+    compiling: Vec<(usize, usize)>,
     queued: VecDeque<Arc<Pending>>,
     requested: VecDeque<Arc<Pending>>,
     /// Handed to the urgent threads ([`start_urgent`]), in state
@@ -1386,6 +1413,8 @@ struct Queue {
 impl Queue {
     const fn new() -> Self {
         Self {
+            started: std::collections::BTreeSet::new(),
+            compiling: Vec::new(),
             queued: VecDeque::new(),
             requested: VecDeque::new(),
             urgent: VecDeque::new(),
@@ -1421,17 +1450,51 @@ impl Queue {
         Some(prev == NOT_QUEUED)
     }
 
-    fn pop(&mut self) -> Option<Arc<Pending>> {
+    /// Worker `worker` made what it popped last.
+    fn done(&mut self, worker: usize) {
+        self.compiling.retain(|&(w, _)| w != worker);
+    }
+
+    /// The first queued pipeline none of whose shaders another worker is
+    /// compiling for the first time, within [`GRAPHICS_SCAN`] of the front;
+    /// else the front one. The driver compiles each new shader at the
+    /// pipeline it first comes with, so two workers on one shader compile it
+    /// twice. Only the order changes, never what is made.
+    fn pop_queued(&mut self) -> Option<Arc<Pending>> {
+        // A queued entry can have been asked for since, and claimed.
+        while self.queued.front().is_some_and(|p| p.queue_state.load(Ordering::Relaxed) != QUEUED) {
+            self.queued.pop_front();
+        }
+        let compiling = &self.compiling;
+        let at = if compiling.is_empty() {
+            0
+        } else {
+            self.queued
+                .iter()
+                .take(GRAPHICS_SCAN)
+                .position(|p| {
+                    p.queue_state.load(Ordering::Relaxed) == QUEUED
+                        && !p.stage_keys().any(|k| compiling.iter().any(|&(_, c)| c == k))
+                })
+                .unwrap_or(0)
+        };
+        self.queued.remove(at)
+    }
+
+    fn pop(&mut self, worker: usize) -> Option<Arc<Pending>> {
+        self.done(worker);
         // A requested entry can have been claimed by a title thread ([`claim`]).
         let requested = std::iter::from_fn(|| self.requested.pop_front())
             .find(|p| p.queue_state.load(Ordering::Relaxed) == REQUESTED);
         // `LARP_URGENT_HELP`: an ask handed to the urgent threads, ahead of the
         // only queued ([`popin`]; the caller is an ordinary maker).
         let p = requested.or_else(|| popin::take(self));
-        // A queued entry can have been asked for since, and claimed.
-        let p = p.or_else(|| {
-            std::iter::from_fn(|| self.queued.pop_front()).find(|p| p.queue_state.load(Ordering::Relaxed) == QUEUED)
-        })?;
+        let p = p.or_else(|| self.pop_queued())?;
+        for key in p.stage_keys() {
+            if self.started.insert(key) {
+                self.compiling.push((worker, key));
+            }
+        }
         p.queue_state.store(MAKING, Ordering::Relaxed);
         Some(p)
     }
@@ -1463,13 +1526,192 @@ fn start(p: &Arc<Pending>, priority: u8) {
     }
 }
 
-fn next() -> Arc<Pending> {
+fn next(worker: usize) -> Arc<Pending> {
     let mut queue = QUEUE.lock().unwrap_or_else(|e| e.into_inner());
     loop {
-        if let Some(p) = queue.pop() {
+        if let Some(p) = queue.pop(worker) {
             return p;
         }
         queue = AVAILABLE.wait(queue).unwrap_or_else(|e| e.into_inner());
+    }
+}
+
+/// bandaid, `LARP_MESH_WARM=1` (off by default): see [`warm_mesh`]. In a heavy scene a frame of 2.9 s
+/// and one of 0.8 s were a translating thread inside `DispatchMesh`, in the driver, for a mesh pipeline the title
+/// had made in play: the driver compiles a mesh pipeline at its first draw, not at its creation.
+fn mesh_warm() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = std::env::var("LARP_MESH_WARM").is_ok_and(|v| v.trim() == "1");
+        if on {
+            tracing::info!("pipelines: mesh pipelines made in play are drawn with once on the worker that made them (LARP_MESH_WARM=1)");
+        }
+        on
+    })
+}
+
+thread_local! {
+    /// This is a pipeline worker.
+    static WORKER_THREAD: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// The worker's list for [`warm_mesh`] and its allocator's lease.
+    static WARM_LIST: std::cell::RefCell<Option<(crate::allocators::Lease, windows::Win32::Graphics::Direct3D12::ID3D12GraphicsCommandList)>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// Mesh pipelines warmed, and their ms.
+static WARMED: [AtomicU64; 2] = [const { AtomicU64::new(0) }; 2];
+
+/// Records a mesh dispatch with `p` into this worker's own list, which is closed and never run (`LARP_MESH_WARM`).
+fn warm_mesh(p: &HostPipeline) {
+    use windows::core::Interface;
+    let Some(host) = crate::host::host() else { return };
+    let began = Instant::now();
+    WARM_LIST.with_borrow_mut(|slot| {
+        let opened = match slot.take() {
+            Some((lease, list)) => {
+                drop(lease);
+                crate::allocators::open(crate::allocators::DIRECT, &list).map(|lease| (lease, list))
+            }
+            None => crate::allocators::create(crate::allocators::DIRECT, &host.device),
+        };
+        let Ok((lease, list)) = opened else { return };
+        // SAFETY: an open list of ours that is closed below and never executed; live objects.
+        unsafe {
+            list.SetGraphicsRootSignature(&p.root);
+            list.SetPipelineState(&p.pso);
+            if let Ok(l6) = list.cast::<windows::Win32::Graphics::Direct3D12::ID3D12GraphicsCommandList6>() {
+                l6.DispatchMesh(1, 1, 1);
+            }
+            let _ = list.Close();
+        }
+        lease.closed();
+        *slot = Some((lease, list));
+    });
+    WARMED[0].fetch_add(1, Ordering::Relaxed);
+    WARMED[1].fetch_add(began.elapsed().as_micros() as u64, Ordering::Relaxed);
+    let n = WARMED[0].load(Ordering::Relaxed);
+    if n <= 16 || n.is_power_of_two() {
+        tracing::info!(
+            warmed = n,
+            ms_so_far = WARMED[1].load(Ordering::Relaxed) / 1000,
+            this_ms = began.elapsed().as_millis() as u64,
+            "pipelines: a mesh pipeline made in play drawn with once on its worker (LARP_MESH_WARM=1)"
+        );
+    }
+}
+
+/// What Windows has left, in bytes: the commit it can still give (RAM and pagefile) and the
+/// RAM that is free.
+fn memory_left() -> Option<(u64, u64)> {
+    #[repr(C)]
+    struct MemoryStatusEx {
+        length: u32,
+        memory_load: u32,
+        total_phys: u64,
+        avail_phys: u64,
+        total_page_file: u64,
+        avail_page_file: u64,
+        total_virtual: u64,
+        avail_virtual: u64,
+        avail_extended_virtual: u64,
+    }
+    unsafe extern "system" {
+        fn GlobalMemoryStatusEx(buffer: *mut MemoryStatusEx) -> i32;
+    }
+    let mut status = MemoryStatusEx {
+        length: size_of::<MemoryStatusEx>() as u32,
+        memory_load: 0,
+        total_phys: 0,
+        avail_phys: 0,
+        total_page_file: 0,
+        avail_page_file: 0,
+        total_virtual: 0,
+        avail_virtual: 0,
+        avail_extended_virtual: 0,
+    };
+    // SAFETY: a MEMORYSTATUSEX of the length it says, for the system to fill.
+    (unsafe { GlobalMemoryStatusEx(&mut status) } != 0).then_some((status.avail_page_file, status.avail_phys))
+}
+
+/// The memory left under which the bulk compile at the menu goes on with two workers.
+const MEMORY_LOW: u64 = 2 << 30;
+/// And the memory left at which the others compile again.
+const MEMORY_RESUME: u64 = 3 << 30;
+
+/// Whether workers wait at `commit` and `phys` bytes left, having waited before (`waiting`) or
+/// not: they begin under [`MEMORY_LOW`] of either and go on until both are back over
+/// [`MEMORY_RESUME`].
+fn memory_short(commit: u64, phys: u64, waiting: bool) -> bool {
+    let line = if waiting { MEMORY_RESUME } else { MEMORY_LOW };
+    commit < line || phys < line
+}
+
+/// The first compile of every pipeline, at the menu: the driver's compiler takes 400 to 600 MB
+/// for each one in flight, and on a PC of 32 GB or less with other programs open the workers
+/// together ran Windows out of memory (the pagefile grew until the disk was full, or the
+/// title ended with error 1455). While the title is held there, every worker but two waits
+/// here before it takes work, as long as memory is short ([`memory_short`]). Before the
+/// work is taken, so a waiting worker holds no pipeline another thread waits for. From
+/// VODKA 0.5.4 (its #129 and #239, and PR #209 by Ioneelll); `LARP_COMPILE_MEMORY_GUARD=0`
+/// turns it off.
+fn wait_for_memory(worker: usize) {
+    static OFF: OnceLock<bool> = OnceLock::new();
+    static CHECKS: AtomicU64 = AtomicU64::new(0);
+    static WAITING: AtomicBool = AtomicBool::new(false);
+    static SAID: AtomicBool = AtomicBool::new(false);
+    if worker < 2 || *OFF.get_or_init(|| std::env::var("LARP_COMPILE_MEMORY_GUARD").is_ok_and(|v| v.trim() == "0")) {
+        return;
+    }
+    // Asked at every eighth take while all is well.
+    let waiting = WAITING.load(Ordering::Relaxed);
+    if !waiting && CHECKS.fetch_add(1, Ordering::Relaxed) % 8 != 0 {
+        return;
+    }
+    let Some((mut commit, mut phys)) = memory_left() else { return };
+    if !memory_short(commit, phys, waiting) {
+        return;
+    }
+    WAITING.store(true, Ordering::Relaxed);
+    if !SAID.swap(true, Ordering::Relaxed) {
+        tracing::warn!(
+            commit_left_mb = commit >> 20,
+            ram_free_mb = phys >> 20,
+            "host pipeline workers: Windows is short of memory; two workers compile until it has room again \
+             (LARP_COMPILE_MEMORY_GUARD=0 turns this off)"
+        );
+    }
+    while memory_short(commit, phys, true) && HOLD.load(Ordering::Relaxed) {
+        std::thread::sleep(Duration::from_millis(100));
+        match memory_left() {
+            Some(left) => (commit, phys) = left,
+            None => break,
+        }
+    }
+    WAITING.store(false, Ordering::Relaxed);
+}
+
+#[cfg(test)]
+mod memory_guard_tests {
+    use super::{MEMORY_LOW, MEMORY_RESUME, memory_left, memory_short};
+
+    #[test]
+    fn workers_wait_under_the_low_line_and_until_the_resume_line() {
+        let plenty = 16 << 30;
+        assert!(!memory_short(plenty, plenty, false));
+        // Either figure under the line is enough.
+        assert!(memory_short(MEMORY_LOW - 1, plenty, false));
+        assert!(memory_short(plenty, MEMORY_LOW - 1, false));
+        // Between the lines: not a reason to begin, but one to go on waiting.
+        let between = MEMORY_LOW + (1 << 20);
+        assert!(!memory_short(between, between, false));
+        assert!(memory_short(between, plenty, true));
+        assert!(!memory_short(MEMORY_RESUME, MEMORY_RESUME, true));
+    }
+
+    #[test]
+    fn windows_says_what_is_left() {
+        let (commit, phys) = memory_left().expect("the system's memory status");
+        assert!(commit > 0 && phys > 0, "{commit} {phys}");
     }
 }
 
@@ -1946,7 +2188,8 @@ fn workers() -> bool {
         for i in 0..workers {
             let spawned = std::thread::Builder::new()
                 .name(format!("larp-pipelines-{i}"))
-                .spawn(|| {
+                .spawn(move || {
+                    WORKER_THREAD.set(true);
                     // Below the title's own threads (loading, recording), except while
                     // the title is held at its menu ([`raise_in_hold`]).
                     let set_raised = |raised: bool| {
@@ -1961,8 +2204,11 @@ fn workers() -> bool {
                     set_raised(raised);
                     bulk::thread("pipeline makers");
                     loop {
+                        if HOLD.load(Ordering::Relaxed) {
+                            wait_for_memory(i);
+                        }
                         let asked = Instant::now();
-                        let p = next();
+                        let p = next(i);
                         // `LARP_URGENT_HELP`: an ask taken from the urgent threads, made at
                         // normal priority ([`popin`]).
                         let helping = popin::took();

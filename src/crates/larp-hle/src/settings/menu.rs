@@ -55,7 +55,7 @@ pub(super) struct Menu {
     /// What was held at the last poll.
     held: u32,
     /// The direction repeating and when it repeats next.
-    repeat: Option<(u32, Instant)>,
+    repeat: Option<(u32, Instant, Instant)>,
     /// Closed, and the title gets nothing until all is let go.
     swallow: bool,
     /// A line for the next panel (a refused change).
@@ -313,20 +313,22 @@ pub fn input(held: u32, anything: bool) -> bool {
     }
     let now = Instant::now();
     let mut act = pressed;
+    let mut repeat_for = Duration::ZERO;
     match s.menu.repeat {
         _ if pressed & DIRECTIONS != 0 => {
             let d = pressed & DIRECTIONS;
-            s.menu.repeat = Some((d & d.wrapping_neg(), now + REPEAT_AFTER));
+            s.menu.repeat = Some((d & d.wrapping_neg(), now + REPEAT_AFTER, now));
         }
-        Some((d, _)) if held & d == 0 => s.menu.repeat = None,
-        Some((d, at)) if now >= at => {
+        Some((d, _, _)) if held & d == 0 => s.menu.repeat = None,
+        Some((d, at, began)) if now >= at => {
+            repeat_for = now.duration_since(began);
             act |= d;
-            s.menu.repeat = Some((d, now + REPEAT_EVERY));
+            s.menu.repeat = Some((d, now + REPEAT_EVERY, began));
         }
         _ => {}
     }
     if act != 0 {
-        act_on(s, act);
+        act_on(s, act, repeat_for);
         if s.menu.open {
             show(s);
         }
@@ -393,7 +395,7 @@ fn act_on_restart(s: &mut State, act: u32) -> bool {
     true
 }
 
-fn act_on(s: &mut State, act: u32) {
+fn act_on(s: &mut State, act: u32, repeat_for: Duration) {
     if act_on_restart(s, act) {
         return;
     }
@@ -408,10 +410,19 @@ fn act_on(s: &mut State, act: u32) {
     s.menu.note = None;
     if let Some(e) = s.menu.edit {
         let n = s.opts[o].def.choices.len() + 1;
+        let hdr = matches!(s.opts[o].def.key, "hdr_paper_white" | "hdr_peak" | "hdr_full_frame" | "hdr_black_floor");
+        let step = if hdr {
+            match repeat_for.as_millis() {
+                0..=749 => 1,
+                750..=1499 => 5,
+                1500..=2499 => 20,
+                _ => 50,
+            }
+        } else { 1 };
         if act & (UP | LEFT) != 0 {
-            s.menu.edit = Some((e + n - 1) % n);
+            s.menu.edit = Some(if hdr { e.saturating_sub(step) } else { (e + n - 1) % n });
         } else if act & (DOWN | RIGHT) != 0 {
-            s.menu.edit = Some((e + 1) % n);
+            s.menu.edit = Some(if hdr { (e + step).min(n - 1) } else { (e + 1) % n });
         } else if act & CONFIRM != 0 {
             s.menu.edit = None;
             change(s, o, pick(e));
@@ -548,12 +559,13 @@ fn show(s: &State) {
         _ => " Restart now ",
     };
     let button_width = button.len() as u16;
-    let button_at = 17;
+    let title = format!("GIMZZY {}", larp_gpu::overlay::RELEASE_VERSION);
+    let button_at = 17u16.max(2 + title.chars().count() as u16);
     let button_tone = if s.menu.restart.is_some() { Tone::Rgb([255, 255, 255]) } else { Tone::Text };
     rows.push(row(
         Band::Header { column: button_at, width: button_width, lit: s.menu.restart.is_some() },
         vec![
-            span(1, "GIMZZY V4", Tone::Heading),
+            span(1, title, Tone::Heading),
             span(button_at, button, button_tone),
             span(COLUMNS - 9, "settings", Tone::Dim),
         ],
@@ -669,7 +681,16 @@ fn show(s: &State) {
     for line in effect.into_iter().take(EFFECT_ROWS) {
         rows.push(row(Band::Plain, vec![span(LABEL_AT, line, effect_tone)]));
     }
-    let line = s.menu.note.clone().unwrap_or(state_line);
+    let slider = selected
+        .filter(|o| matches!(o.def.key, "hdr_paper_white" | "hdr_peak" | "hdr_full_frame" | "hdr_black_floor"))
+        .and_then(|o| {
+            let at = s.menu.edit.map_or(o.wanted, pick)?;
+            let ticks = 16;
+            let position = at * (ticks - 1) / o.def.choices.len().saturating_sub(1).max(1);
+            let rail = format!("[{}|{}]", "-".repeat(position), "-".repeat(ticks - 1 - position));
+            Some(format!("{rail}  {}", o.def.choices[at].text))
+        });
+    let line = s.menu.note.clone().or(slider).unwrap_or(state_line);
     rows.push(row(Band::Plain, vec![span(LABEL_AT, line, Tone::Later)]));
     if s.manager.is_none() && selected.is_some_and(|o| o.def.target.in_block()) {
         let last = rows.len() - 1;

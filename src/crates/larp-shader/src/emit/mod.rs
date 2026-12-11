@@ -109,6 +109,8 @@ pub mod host;
 mod interphigh;
 mod lower;
 mod made;
+mod postfx;
+pub use postfx::{Strips, postfx_strips_for, with_postfx_strips};
 mod meshexact;
 mod own_bits;
 mod rect;
@@ -462,7 +464,10 @@ pub struct UserData {
 pub fn translate(container: &[u8]) -> Result<HostShader, ShaderError> {
     let _zone = larp_tracy::zone!("shader: translate");
     let c = Container::parse(container)?;
-    let native = translated_program(&c)?;
+    let mut native = translated_program(&c)?;
+    // The PostFX effects [`with_postfx_strips`] leaves out (vodka, from Darner), in the console
+    // code before anything reads it: every form and retry below starts from this program.
+    postfx::apply(&mut native);
     let p = crate::spill::build(&native)?;
     // Host ray queries in place of listed structure walks ([`sites`]); as before if that
     // form does not translate.
@@ -676,6 +681,151 @@ pub fn emit(
 }
 
 /// [`emit`]: the forms tried.
+/// The texts of a comma-separated list in the environment variable `name`, if it is set.
+fn env_texts(name: &str) -> Option<Vec<String>> {
+    std::env::var(name).ok().map(|v| v.split(',').map(str::trim).filter(|t| !t.is_empty()).map(String::from).collect())
+}
+
+/// Whether a part of `c` holds one of `texts` (a program name, `CS_ShadowRender`...).
+fn container_holds(c: &Container, texts: &[String]) -> bool {
+    texts.iter().any(|t| {
+        let t = t.as_bytes();
+        c.parts.iter().any(|p| p.data.windows(t.len()).any(|w| w == t))
+    })
+}
+
+/// The programs folded by default (V4.5): the shadow-mask programs that otherwise take the
+/// approximate form (a tile-wide result made of half-tile ones: blocky shadows). Names of
+/// the title's programs. `LARP_WAVE_FOLDED=1` folds every program that gets this far (but
+/// [`UNFOLDED_BY_DEFAULT`]), `0` none; `LARP_WAVE_FOLDED_ONLY` / `_SKIP` name programs.
+const FOLDED_BY_DEFAULT: &[&str] = &[
+    "CS_GenerateShadowMasks_13d14336",
+    "CS_GenerateShadowMasks_Raytraced_59d8d235",
+    "CS_TraceShadowRays_Fullres_f554d195",
+];
+
+/// Whether `c` is folded (`crate::fold`): see [`FOLDED_BY_DEFAULT`].
+fn fold_wanted(c: &Container) -> bool {
+    type Texts = std::sync::OnceLock<Option<Vec<String>>>;
+    static MODE: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
+    static ONLY: Texts = std::sync::OnceLock::new();
+    static SKIP: Texts = std::sync::OnceLock::new();
+    let mode = MODE.get_or_init(|| std::env::var("LARP_WAVE_FOLDED").ok().map(|v| v.trim().to_owned()));
+    let only = ONLY.get_or_init(|| env_texts("LARP_WAVE_FOLDED_ONLY"));
+    let skip = SKIP.get_or_init(|| {
+        env_texts("LARP_WAVE_FOLDED_SKIP")
+            .or_else(|| Some(UNFOLDED_BY_DEFAULT.iter().map(|t| t.to_string()).collect()))
+    });
+    match mode.as_deref() {
+        Some("0") => false,
+        Some("1") => {
+            only.as_ref().is_none_or(|l| container_holds(c, l)) && !skip.as_ref().is_some_and(|l| container_holds(c, l))
+        }
+        _ => match only {
+            Some(l) => container_holds(c, l),
+            None => container_holds(c, &FOLDED_BY_DEFAULT.iter().map(|t| t.to_string()).collect::<Vec<_>>()),
+        },
+    }
+}
+
+/// Programs left unfolded under `LARP_WAVE_FOLDED=1`: those that cost less as two host waves
+/// than folded (the tiled shadow family, the particle light atlas).
+const UNFOLDED_BY_DEFAULT: &[&str] = &["lightAtlas", "CS_ShadowRenderTiled"];
+
+/// Whether an instruction meets the other lanes (LDS beyond a swizzle or a permute, a group
+/// barrier): a folded program with one takes every branch on a lane mask wave-wide.
+fn shares_lanes(i: &ir::Inst) -> bool {
+    let n = i.name();
+    n == "s_barrier"
+        || matches!(i.fields, crate::gfx10::Fields::Ds { .. })
+            && !(n.starts_with("ds_swizzle") || n.contains("permute"))
+}
+
+/// The branches a folded program takes wave-wide (see [`folded`]): every branch on a lane
+/// mask when the program uses LDS or group barriers, else none.
+fn wave_wide_branches(p: &ir::Program, st: &structure::Structured) -> std::collections::HashSet<usize> {
+    if !p.blocks.iter().flat_map(|b| &b.insts).any(shares_lanes) {
+        return std::collections::HashSet::new();
+    }
+    (0..p.blocks.len()).filter(|&b| st.wave_any.get(b).copied().flatten().is_some()).collect()
+}
+
+/// Whether the console code sets EXEC to every lane again (`s_or_saveexec_b64 s[0:1], -1`,
+/// `s_mov_b64 exec, -1`): lanes that left come back.
+fn widens_exec(native: &NativeProgram) -> bool {
+    let code = native.patched_code();
+    let Ok(list) = crate::gfx10::decode(&code) else { return false };
+    list.iter().any(|i| {
+        let Some(name) = i.name() else { return false };
+        let crate::gfx10::Fields::Sop { dst, src, .. } = i.fields(true) else { return false };
+        // (-1 is the inline constant 193)
+        src.iter().any(|s| matches!(s, crate::gfx10::Operand::Const(193)))
+            && (name.contains("saveexec")
+                || matches!(dst, Some(crate::gfx10::Operand::Scalar { code: 126, .. })))
+    })
+}
+
+/// A console wave64 compute program on a host of 32-lane waves, rewritten so that one host
+/// wave is one console wave: every host lane runs console lanes t and t + 32, masks stay
+/// 64-bit, and every branch is the console's scalar one (`crate::fold`). Exact where the
+/// other forms are not; costs about twice the ALU and registers of an exact 64-lane run.
+fn folded(c: &Container, native: &NativeProgram) -> Result<HostShader, ShaderError> {
+    let (f, _info) =
+        crate::fold::fold(native).map_err(|(offset, what)| ShaderError::Unsupported { offset, what })?;
+    let p = crate::spill::build(&f)?;
+    // The folded code's EXEC branches (`s_cbranch_execz` / `_execnz` on the console wave's
+    // EXEC), which the wave takes together where it must (`structure_wide`), as the console
+    // does: one host wave is one console wave.
+    let exec_branches: std::collections::HashSet<usize> = p
+        .blocks
+        .iter()
+        .enumerate()
+        .filter(|(_, b)| {
+            matches!(b.exit, ir::Exit::Branch { .. })
+                && b.insts.last().is_some_and(|i| matches!(i.name(), "s_cbranch_execz" | "s_cbranch_execnz"))
+        })
+        .map(|(i, _)| i)
+        .collect();
+    let wide_exec = |exec_branches: &std::collections::HashSet<usize>| match structure::structure_wide(&p, exec_branches) {
+        Ok(st) => {
+            let more = wave_wide_branches(&p, &st);
+            if more.is_subset(exec_branches) {
+                Ok(st)
+            } else {
+                let all: std::collections::HashSet<usize> = exec_branches.union(&more).copied().collect();
+                structure::structure_wide(&p, &all)
+            }
+        }
+        e => e,
+    };
+    // A lane taken elsewhere by an EXEC branch is gone for the rest of the host's program; a
+    // console wave that sets EXEC to every lane again runs it on (`widens_exec`): such a
+    // program takes its EXEC branches wave-wide. So does one whose lanes decide them on
+    // conditions over both halves too large to follow.
+    let st = if widens_exec(native) {
+        wide_exec(&exec_branches)
+    } else {
+        match structure::structure(&p) {
+            Err(ShaderError::Isa { reason: "lane conditions too large", .. }) => wide_exec(&exec_branches),
+            // Branches on lane masks are the wave's on the console: all 64 lanes write LDS
+            // before any reads it, and every thread of the group reaches a group barrier.
+            Ok(st) => {
+                let wide = wave_wide_branches(&p, &st);
+                if wide.is_empty() {
+                    Ok(st)
+                } else {
+                    structure::structure_wide(&p, &wide)
+                }
+            }
+            Err(e) => Err(e),
+        }
+    };
+    let res = resource::track(&p, &f.layout, f.stage, st.as_ref().ok())?;
+    let io = io::raise(&p, &f)?;
+    let st = st?;
+    lower::with_folded(|| emit(c, &f, &p, &st, &io, &res))
+}
+
 fn emit_forms(
     c: &Container,
     native: &NativeProgram,
@@ -780,6 +930,14 @@ fn emit_forms(
                 }
             }
         }
+        // One host wave as one console wave, two console lanes to a host lane (`crate::fold`):
+        // exact where the forms above and the exact ladder below are not. For the shadow-mask
+        // programs of [`FOLDED_BY_DEFAULT`] (else they take an approximate form below).
+        if fold_wanted(c)
+            && let Ok(shader) = folded(c, native)
+        {
+            return Ok(shader);
+        }
         // exact first: each host wave on its own where that is exact (the idiom, every
         // form; no barriers), then the other exact forms; then approximate
         for exact in [true, false] {
@@ -820,7 +978,7 @@ fn emit_forms(
             if idiom(p, st) == exact {
                 let local = lower::with_local_waves(|| emit_program(c, native, p, st, io, res));
                 if done(&local) {
-                    return local.map(|(shader, _)| shader);
+                        return local.map(|(shader, _)| shader);
                 }
             }
             for f in &forms {
@@ -846,7 +1004,7 @@ fn emit_forms(
             }
             let local = lower::with_local_waves_any(|| emit_program(c, native, p, st, io, res));
             if done(&local) {
-                return local.map(|(shader, _)| shader);
+                        return local.map(|(shader, _)| shader);
             }
         }
         // Last of all: the per-lane branches around the places still stopped taken as the
@@ -872,16 +1030,18 @@ fn emit_forms(
                 return again.map(|(shader, _)| shader);
             }
         }
-        // Still at 64 lanes: the host refuses the pipeline (E_INVALIDARG) and the program
-        // never runs. Once more without the cautious half of the stall guard of
+        // larp-winner: still at 64 lanes, the host refuses the pipeline (E_INVALIDARG) and the
+        // program never runs. Once more without the cautious half of the stall guard of
         // `ir::without_skips` (a skip kept in front of any region that reads lanes and has a
         // loop; one in front of a loop that provably never ends for an empty wave stays): with
         // it CS_CalcRasterClassificationListCounts (eae3498e6553afa8) keeps the skip in front
         // of the thread-0 prefix sum over the group's waves, whose two loops are bounded by
         // scalar counters and end on any wave. From LarpCity v1.3.0 (GPL-3.0-or-later); on
-        // the build PC's 32-lane NVIDIA card it was refused at every start and its dispatch
-        // dropped every frame.
-        if matches!(&original, Ok((_, Some(64)))) {
+        // larp-winner's build PC (32-lane NVIDIA card) it was refused at every start and its
+        // dispatch dropped every frame.
+        // Only for that one program: the same half left out of the tiled shadow programs hung
+        // the card (larpcity/larp #432).
+        if by_hash::hash(c) == 0xeae3_498e_6553_afa8 && matches!(&original, Ok((_, Some(64)))) {
             if ir::stall_guard_off() {
                 ir::note_still_wide();
             } else {

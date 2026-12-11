@@ -239,7 +239,22 @@ impl Shader {
                 // output.
                 match &mut done {
                     Ok(t) => {
-                        let applied = crate::shader_replace::apply(&self.hash, self.stage, &mut t.host);
+                        // A program translated with screen effects left out
+                        // (`shader_cache::postfx_strips`) keeps that translation: its
+                        // replacement was written from the translation with them.
+                        let stripped = !without
+                            && crate::shader_cache::postfx_strips(&self.container.get(crate::memman::Kind::Container)).any()
+                            && crate::shader_replace::has(&self.hash, self.stage);
+                        if stripped {
+                            tracing::info!(
+                                stage = self.stage,
+                                hash = %self.hash,
+                                "shader replacement not used: screen effects are left out of this program, \
+                                 its replacement has them; the translation without them is used"
+                            );
+                        }
+                        let applied =
+                            if stripped { None } else { crate::shader_replace::apply(&self.hash, self.stage, &mut t.host) };
                         t.replaced = applied.is_some();
                         if without && applied.is_none() {
                             done = Err("it does not translate, and its replacement was refused".to_owned());
@@ -1011,9 +1026,10 @@ pub(crate) extern "system" fn create_stream(
             return E_INVALIDARG;
         };
         if let Some(stage) = stage {
-            // SAFETY: a shader subobject has its bytecode at +8.
-            let code = unsafe { &*desc.stream.add(at + 8).cast::<Bytecode>() };
-            shaders.extend(copy(stage, code));
+            // SAFETY: a shader subobject has its bytecode at +8, which need not be aligned
+            // (larp #5473, as VODKA 0.5.3 has it).
+            let code = unsafe { desc.stream.add(at + 8).cast::<Bytecode>().read_unaligned() };
+            shaders.extend(copy(stage, &code));
         }
         // SAFETY: the subobject's data bytes, `data_size`, were checked above.
         unsafe {
@@ -1048,6 +1064,7 @@ mod created;
 /// `LARP_DRIVER_FILL`: the driver's cache filled with what the warm passes over.
 mod fill;
 pub(crate) mod host;
+mod roots;
 mod make;
 
 /// GIMZZY: the driver's version, for what a full warm was made with.

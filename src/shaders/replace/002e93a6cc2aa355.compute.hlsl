@@ -2891,10 +2891,10 @@ void comp_main()
                         _rpH.zero_term = float3(asfloat(_2836), asfloat(_2837), asfloat(_2838));
                         // The structure in the view-heap slot of light record +0x60 bits 0-23 (0x1CE8); title slot i is host
                         // slot i. Departure: a slot past the title's area (606782, where the
-                        // translation clamps view slots), or one that shows no host structure (shows_structure), is not traced: the ray misses.
+                        // translation clamps view slots) is not traced: the ray misses.
                         uint _rsH = asuint(asfloat(heap_srv_raw(_1907).Load<uint>(shifted(_1907, (min((_215 + 96u), 2147483584u) >> 2u) * 4 + 0)))) & 16777215u;
                         ShadowRaysHit _rhH = shadow_rays_miss(asfloat(_2899));
-                        if (shows_structure(_rsH))
+                        if (_rsH < 606782u)
                         {
                             RaytracingAccelerationStructure _rsS = ResourceDescriptorHeap[_rsH];
                             _rhH = shadow_rays_trace(_rsS, float3(asfloat(_2836), asfloat(_2837), asfloat(_2838)), _2878, float3(_2725, _2727, _2729), asfloat(_2899), _rpH, _74);
@@ -4293,13 +4293,12 @@ void comp_main()
         uint4 _17579 = WaveActiveBallot(_17571 ? false : (4.0f < float(uint(_17573))));
         bool _17584 = uint(countbits(_17579.x) != 0u) != 0u;
         precise float _17597 = 1.0f / float((_17546 > 1u) ? _17546 : 1u);
-        float _17598 = asfloat(_15428 ? asuint(((((1077936128u | _17572) & 2147483647u) == 0u) ? asfloat(1077936128u & _17572) : max(3.0f, asfloat(_17572)))) : _17572);
+        float _17598 = asfloat(_15428 ? asuint((((1077936128u | _17572) & 2147483647u) == 0u) ? asfloat(1077936128u & _17572) : max(3.0f, _17573)) : _17572);
         precise float _17599 = _17597 * _17598;
         uint _17605 = _17571 ? 0u : asuint(((_17597 == 0.0f) || (_17598 == 0.0f)) ? 0.0f : _17599);
         float _17606 = asfloat(_17605);
         float _17607 = min(_17606, 0.0f);
-        uint _17616_c = uint(((_17605 & 2147483647u) > 2139095040u) ? min(_17607, 64.0f) : max(_17607, min(max(_17606, 0.0f), 64.0f)));
-        uint _17616 = _17616_c;
+        uint _17616 = uint(((_17605 & 2147483647u) > 2139095040u) ? min(_17607, 64.0f) : max(_17607, min(max(_17606, 0.0f), 64.0f)));
         heap_rwtex2d(min(asuint(asfloat(_54.Load<uint>((min((((_108 + 512u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0))), 999999u))[uint2(_270, _271)] = asfloat(_17616).xxxx;
         uint tile_word_w = 0u; // larp: lane-local copy of the tile word (see below)
         if (0u == ((_106 << 2u) + _103))

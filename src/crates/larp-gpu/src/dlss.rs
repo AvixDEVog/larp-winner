@@ -873,6 +873,7 @@ pub(crate) fn evaluated_and_resets() -> [u64; 2] {
 }
 static EVALUATIONS_SINCE_START: AtomicU64 = AtomicU64::new(0);
 
+
 impl Drop for Feature {
     fn drop(&mut self) {
         let Some(ngx) = NGX.get() else { return };

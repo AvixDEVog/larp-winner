@@ -147,10 +147,61 @@ struct File {
     heap: bool,
     /// Its `.interface` file, for a program that does not translate.
     interface: Option<Interface>,
+    /// The same program compiled at shader model 6.10 (`6_10` in the folder),
+    /// used where the host device runs that model ([`code`]).
+    at_6_10: Option<Box<File>>,
 }
 
 /// The usable files of the folder, or why the folder was not read.
 static FOLDER: OnceLock<Result<HashMap<(String, &'static str), File>, String>> = OnceLock::new();
+
+// Shader model 6.10 (from harp): the folder's `6_10` holds, under the same names, the
+// containers that read a hit triangle's corners from the structure. Where the host runs that
+// model they are used, and the layer then writes no copies of the positions (`crate::rt`).
+
+/// The folder of the containers compiled at shader model 6.10.
+const AT_6_10: &str = "6_10";
+
+/// Whether the host device runs shader model 6.10.
+static TRIANGLE_POSITIONS: OnceLock<bool> = OnceLock::new();
+
+/// Whether a replacement in use reads the pool of positions ([`positions_read`]).
+static POSITIONS_READ: OnceLock<bool> = OnceLock::new();
+
+/// Said once by the host when its device is made. Before (and in `translate`) the folder's
+/// own containers are used.
+pub(crate) fn set_triangle_positions(supported: bool) {
+    let set = *TRIANGLE_POSITIONS.get_or_init(|| supported);
+    let at_6_10 =
+        FOLDER.get().and_then(|f| f.as_ref().ok()).map_or(0, |f| f.values().filter(|f| f.at_6_10.is_some()).count());
+    tracing::info!(
+        supported = set,
+        replacements_at_6_10 = at_6_10,
+        "host device: shader model 6.10 (triangle corners from the structure)"
+    );
+}
+
+/// The container used for a usable file: its shader model 6.10 compile where the host device
+/// runs that model, else its own.
+fn code(file: &File) -> &File {
+    match &file.at_6_10 {
+        Some(at) if TRIANGLE_POSITIONS.get().copied().unwrap_or(false) => &**at,
+        _ => file,
+    }
+}
+
+/// Whether a replacement in use reads the pool of the triangles' positions: while none does,
+/// the layer writes no copies. Asked after the host device is made.
+pub(crate) fn positions_read() -> bool {
+    *POSITIONS_READ.get_or_init(|| {
+        let read = FOLDER
+            .get()
+            .and_then(|f| f.as_ref().ok())
+            .is_none_or(|files| files.values().any(|f| reads_positions(code(f))));
+        tracing::info!(read, "shader replacements: the triangles' positions read from the layer's copies");
+        read
+    })
+}
 
 /// Programs replaced; files refused (when the folder was read, or at a
 /// program's first use); files whose program does not translate.
@@ -184,6 +235,11 @@ struct Interface {
 fn file(hash: &str, stage: &str) -> Option<&'static File> {
     let stage = STAGES.iter().find(|s| s.0 == stage)?.0;
     files().get(&(hash.to_owned(), stage))
+}
+
+/// Whether the folder has a usable replacement for program `hash` of `stage`.
+pub fn has(hash: &str, stage: &str) -> bool {
+    file(hash, stage).is_some()
 }
 
 /// Reads the folder, once. Called at the start of `larp run` and
@@ -310,6 +366,34 @@ fn read(dir: &Path) -> Result<HashMap<(String, &'static str), File>, String> {
         if let Err(why) = declared {
             refused += 1;
             tracing::warn!(file = %path.display(), "shader replacement interface refused: {why}");
+        }
+    }
+    // The containers compiled at shader model 6.10, each with the folder's own of its name.
+    let at = dir.join(AT_6_10);
+    if at.is_dir() {
+        let mut paths: Vec<PathBuf> = match std::fs::read_dir(&at) {
+            Ok(entries) => entries.flatten().map(|e| e.path()).filter(|p| p.is_file()).collect(),
+            Err(e) => {
+                tracing::warn!(folder = %at.display(), "shader replacements at shader model 6.10 not read: {e}");
+                Vec::new()
+            }
+        };
+        paths.sort();
+        for path in paths {
+            let taken = load(&path).and_then(|(key, file)| match files.get_mut(&key) {
+                Some(own) => {
+                    own.at_6_10 = Some(Box::new(file));
+                    Ok(())
+                }
+                None => Err(format!("no usable {}.{}.dxil in the folder beside it", key.0, key.1)),
+            });
+            if let Err(why) = taken {
+                refused += 1;
+                tracing::warn!(
+                    file = %path.display(),
+                    "shader replacement at shader model 6.10 refused: {why}; the folder's own is used"
+                );
+            }
         }
     }
     REFUSED.fetch_add(refused, Relaxed);
@@ -467,6 +551,7 @@ fn load(path: &Path) -> Result<((String, &'static str), File), String> {
         views: Vec::new(),
         heap: false,
         interface: None,
+        at_6_10: None,
     };
     Ok(((hash, stage), file))
 }
@@ -586,7 +671,7 @@ fn fnv1(bytes: &[u8]) -> u64 {
 /// dword, at the first dword after the translation's last (so the root
 /// constants, `user_data_dwords`, cover it). A view the translation already
 /// declares must be declared at the same place; why not otherwise.
-fn with_views(host: &HostShader, views: &[View]) -> Result<HostShader, String> {
+fn with_views(host: &HostShader, views: &[View], read: bool) -> Result<HostShader, String> {
     let mut with = host.clone();
     for v in views {
         let root = RootType::Other(USER_RTAS + u32::from(v.k));
@@ -606,7 +691,7 @@ fn with_views(host: &HostShader, views: &[View]) -> Result<HostShader, String> {
         if !with.root_srvs.contains(&slot) {
             with.root_srvs.push(slot);
         }
-        if v.positions {
+        if v.positions && read {
             for slot in [crate::rt::SLOT_INSTANCES + v.k, crate::rt::SLOT_POOL, SLOT_RT_COUNTS] {
                 if !with.root_uavs.contains(&slot) {
                     with.root_uavs.push(slot);
@@ -622,20 +707,21 @@ fn with_views(host: &HostShader, views: &[View]) -> Result<HostShader, String> {
 /// declares added to the interface. The file's path when it did.
 pub fn apply(hash: &str, stage: &str, host: &mut HostShader) -> Option<&'static Path> {
     let file = file(hash, stage)?;
-    let with = match with_views(host, &file.views) {
+    let code = code(file);
+    let with = match with_views(host, &file.views, reads_positions(code)) {
         Ok(with) => with,
         Err(why) => {
             REFUSED.fetch_add(1, Relaxed);
             tracing::warn!(
                 hash,
                 stage,
-                file = %file.path.display(),
+                file = %code.path.display(),
                 "shader replacement refused: {why}; the translation is used"
             );
             return None;
         }
     };
-    let undeclared = file.bindings.iter().find_map(|b| {
+    let undeclared = code.bindings.iter().find_map(|b| {
         let unbounded = b.upper < b.lower || b.upper - b.lower >= 256;
         (unbounded || (b.lower..=b.upper).any(|r| !declared(&with, b, r))).then_some(b)
     });
@@ -644,7 +730,7 @@ pub fn apply(hash: &str, stage: &str, host: &mut HostShader) -> Option<&'static 
         tracing::warn!(
             hash,
             stage,
-            file = %file.path.display(),
+            file = %code.path.display(),
             "shader replacement refused: it binds {b}, which the host does not declare for this program (it \
              declares: {}); the translation is used",
             interface(&with)
@@ -652,7 +738,7 @@ pub fn apply(hash: &str, stage: &str, host: &mut HostShader) -> Option<&'static 
         return None;
     }
     *host = with;
-    host.dxil = file.bytes.clone();
+    host.dxil = code.bytes.clone();
     // The replacement's own code says how it reads its views: no place is
     // shown an unsigned twin for it (`crate::halves`).
     host.half_views.clear();
@@ -680,18 +766,18 @@ pub fn apply(hash: &str, stage: &str, host: &mut HostShader) -> Option<&'static 
     tracing::info!(
         hash,
         stage,
-        file = %file.path.display(),
-        size = file.bytes.len(),
-        blake3 = %&blake3::hash(&file.bytes).to_hex()[..16],
-        vkd3d_hash = format_args!("{:016x}", fnv1(&file.bytes)),
-        digest = if file.digest_set { "set (the file's did not match)" } else { "kept" },
+        file = %code.path.display(),
+        size = code.bytes.len(),
+        blake3 = %&blake3::hash(&code.bytes).to_hex()[..16],
+        vkd3d_hash = format_args!("{:016x}", fnv1(&code.bytes)),
+        digest = if code.digest_set { "set (the file's did not match)" } else { "kept" },
         structure_views = %views_text(&file.views),
         heap_structures = file.heap,
-        positions = if reads_positions(file) { "read" } else { "not read" },
+        positions = if reads_positions(code) { "read" } else { "not read" },
         interface = %interface(host),
         "shader replaced"
     );
-    Some(&file.path)
+    Some(&code.path)
 }
 
 /// Program `hash` of `stage` does not translate: said if the folder has a

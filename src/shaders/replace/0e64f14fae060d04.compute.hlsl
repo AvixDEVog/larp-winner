@@ -3178,10 +3178,10 @@ void comp_main()
                         _rpH.zero_term = float3(asfloat(_2888), asfloat(_2889), asfloat(_2890));
                         // The structure in the view-heap slot of light record +0x60 bits 0-23 (0x1D90); title slot i is host
                         // slot i. Departure: a slot past the title's area (606782, where the
-                        // translation clamps view slots), or one that shows no host structure (shows_structure), is not traced: the ray misses.
+                        // translation clamps view slots) is not traced: the ray misses.
                         uint _rsH = asuint(asfloat(heap_srv_raw(_1982).Load<uint>(shifted(_1982, (min((_215 + 96u), 2147483584u) >> 2u) * 4 + 0)))) & 16777215u;
                         ShadowRaysHit _rhH = shadow_rays_miss(asfloat(_2952));
-                        if (shows_structure(_rsH))
+                        if (_rsH < 606782u)
                         {
                             RaytracingAccelerationStructure _rsS = ResourceDescriptorHeap[_rsH];
                             _rhH = shadow_rays_trace(_rsS, float3(asfloat(_2888), asfloat(_2889), asfloat(_2890)), _2931, float3(_2776, _2778, _2780), asfloat(_2952), _rpH, _74);
@@ -4018,11 +4018,9 @@ void comp_main()
         uint _15551 = min(asuint(asfloat(_54.Load<uint>((_167 >> 2u) * 4 + 0))), 999999u);
         bool _15558 = ((_15493 >> 21u) & 1u) != 0u;
         uint _15564 = min(asuint(asfloat(_54.Load<uint>((_181 >> 2u) * 4 + 0))), 999999u);
+        heap_rwtex2d_float(_15551)[uint2(_302, _303)] = asfloat(_15545 ? 2u : 0u).x;
         uint _15580 = (asuint(asfloat(heap_srv_raw(_15564).Load<uint>(shifted(_15564, (min((_215 + 52u), 2147483584u) >> 2u) * 4 + 0)))) >> 16u) & 511u;
-        if (0u == _345)
-        {
-            heap_rwtex2d_float(_15551)[uint2(_302, _303)] = asfloat((_15545 ? 2u : 0u) | (16u & _320)).x;
-        }
+        heap_rwtex2d_float(_15551)[uint2(_302, _303)] = asfloat(asuint(heap_rwtex2d_float(_15551)[uint2(_302, _303)].xxxx.x) | (16u & _320)).x;
         uint _15585 = _15545 ? 0u : 1065353216u;
         uint _15588 = (WaveGetLaneIndex() & 3u) << 1u;
         uint _15592 = WaveGetLaneIndex() & 4294967292u;
@@ -5623,8 +5621,7 @@ void comp_main()
         uint _19302 = _19262 ? 0u : asuint(((_19294 == 0.0f) || (_19295 == 0.0f)) ? 0.0f : _19296);
         float _19303 = asfloat(_19302);
         float _19304 = min(_19303, 0.0f);
-        uint _19313_c = uint(((_19302 & 2147483647u) > 2139095040u) ? min(_19304, 64.0f) : max(_19304, min(max(_19303, 0.0f), 64.0f)));
-        uint _19313 = _19313_c;
+        uint _19313 = uint(((_19302 & 2147483647u) > 2139095040u) ? min(_19304, 64.0f) : max(_19304, min(max(_19303, 0.0f), 64.0f)));
         heap_rwtex2d(min(asuint(asfloat(_54.Load<uint>((min((((_118 + 512u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0))), 999999u))[uint2(_302, _303)] = asfloat(_19313).xxxx;
         if (0u == _345)
         {

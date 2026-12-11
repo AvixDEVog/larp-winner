@@ -4246,12 +4246,20 @@ pub(crate) fn owned_sends(number: u64) -> Vec<OwnedSend> {
 
 /// The title released it; lists that still hold its copy keep it alive.
 pub(crate) fn unregister(resource: usize, start: u64) {
-    let mut map = buffers_mut();
-    // Another buffer or a window answers for its range from now on (told
-    // under the lock).
-    if let Some(entry) = map.remove(&(start, resource)) {
-        crate::descriptor::stage::changed(start, entry.end);
-    }
+    let gone = {
+        let mut map = buffers_mut();
+        // Another buffer or a window answers for its range from now on (told
+        // under the lock).
+        let gone = map.remove(&(start, resource));
+        if let Some(entry) = &gone {
+            crate::descriptor::stage::changed(start, entry.end);
+        }
+        gone
+    };
+    // Its copy, if the table still held one, is let go with the table's lock free again: a
+    // release on the host is not short, and every draw reads the table (larp #5470, as
+    // VODKA 0.5.3 has it).
+    drop(gone);
 }
 
 /// The title buffer holding `address`, as (start, length), without making

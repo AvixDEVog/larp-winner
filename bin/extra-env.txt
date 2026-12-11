@@ -31,3 +31,6 @@ LARP_SAMPLER_ORDER=1
 # compiles some pipelines again (about a minute on the build PC); taking the line out goes back to
 # the old cache. Run in one short session only.
 #LARP_ANISOTROPY=16
+# From GIMZZY 4.5.2's package: a shorter 16-bit float conversion in translated shaders, the same bits for every input.
+# Changing it makes the next start compile every shader again.
+LARP_F16_NATIVE=1

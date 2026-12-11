@@ -286,6 +286,9 @@ unsafe impl Send for RetiredStaged {}
 impl Drop for RetiredStaged {
     fn drop(&mut self) {
         if let Some(heap) = heap() {
+            // No slot waits for its next view still naming a resource released here
+            // (larpcity/larp #5145, iws322112).
+            super::host::null_view(cpu(heap, self.slot));
             heap.free.lock().unwrap_or_else(|e| e.into_inner()).push(self.slot);
         }
         drop(self.resource.take());
@@ -481,6 +484,9 @@ impl Drop for RetiredSet {
         if let Some(heap) = heap()
             && !self.slots.is_empty()
         {
+            for &slot in &self.slots {
+                super::host::null_view(cpu(heap, slot));
+            }
             heap.free.lock().unwrap_or_else(|e| e.into_inner()).extend(self.slots.drain(..));
         }
         self.resources.clear();

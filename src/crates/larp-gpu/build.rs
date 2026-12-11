@@ -9,6 +9,9 @@ fn main() {
     cc::Build::new()
         .cpp(true)
         .std("c++17")
+        // A PC whose Visual C++ runtime is older than 14.40 crashes in MSVCP140's _Mtx_lock on
+        // the constexpr std::mutex of MSVC 17.10 and later (VODKA 0.1.1).
+        .define("_DISABLE_CONSTEXPR_MUTEX_CONSTRUCTOR", None)
         .include("d3d12ma")
         .file("d3d12ma/D3D12MemAlloc.cpp")
         .file("d3d12ma/shim.cpp")

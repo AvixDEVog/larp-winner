@@ -95,6 +95,19 @@ const HINTS: [(&CStr, &CStr); 3] = [
     (c"SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS", c"1"),
 ];
 
+/// Hints that keep SDL away from Sony's pads (its HIDAPI drivers and its gamepad list), so the
+/// layer's own HID reader (`playstation.rs`) has them: USB and Bluetooth, the touchpad, both
+/// pads' light bars (VODKA 0.5.4, from larpcity/larp). `LARP_DS_SDL=1` leaves them to SDL, which
+/// then sends a DualSense the title's effects as before ([`Pads::effects`]).
+const PS_TO_HID_HINTS: [(&CStr, &CStr); 3] = [
+    (c"SDL_JOYSTICK_HIDAPI_PS4", c"0"),
+    (c"SDL_JOYSTICK_HIDAPI_PS5", c"0"),
+    (
+        c"SDL_GAMECONTROLLER_IGNORE_DEVICES",
+        c"0x054C/0x05C4,0x054C/0x09CC,0x054C/0x0BA0,0x054C/0x0CE6,0x054C/0x0DF2",
+    ),
+];
+
 type Gamepad = *mut c_void;
 type Export = unsafe extern "system" fn() -> isize;
 
@@ -313,6 +326,12 @@ fn sdl() -> Result<(Api, String), String> {
         for (name, value) in HINTS {
             (api.set_hint)(name.as_ptr(), value.as_ptr());
         }
+        if super::playstation::hid_owns() {
+            for (name, value) in PS_TO_HID_HINTS {
+                (api.set_hint)(name.as_ptr(), value.as_ptr());
+            }
+            tracing::info!("host pads: PlayStation pads are the HID reader's (triggers, light bar, rumble, touchpad); LARP_DS_SDL=1 gives them to SDL");
+        }
         if !(api.init)(SDL_INIT_GAMEPAD) {
             let why = api.error();
             (api.quit)();
@@ -480,7 +499,7 @@ impl Thread<'_> {
             self.pads[slot] = None;
             lock(&self.shared.pads)[slot] = None;
             if was_dualsense && !self.pads.iter().flatten().any(|p| p.dualsense) {
-                super::playstation::connected(false);
+                super::playstation::sdl_connected(false);
             }
         }
         self.refused.retain(|id| listed.contains(id));
@@ -508,7 +527,7 @@ impl Thread<'_> {
             dualsense_extras(&self.api, gamepad, &name);
             let dualsense = name.to_ascii_lowercase().contains("dualsense");
             if dualsense {
-                super::playstation::connected(true);
+                super::playstation::sdl_connected(true);
             }
             let raw = Raw::read(&self.api, gamepad);
             self.pads[slot] = Some(Pad {

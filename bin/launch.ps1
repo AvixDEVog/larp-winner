@@ -123,6 +123,11 @@ if ($opt['keyboard'] -eq 'on') { $env:LARP_MNK_BINDINGS = Join-Path $bin 'bindin
 if ($opt['shader_wait'] -eq 'skip') { $env:LARP_PIPELINE_WAIT = '0' }
 if ($opt['ray_tracing'] -in 'reduced', 'off') { $env:LARP_RAY_TRACING = $opt['ray_tracing'] }
 if ($opt['graphics'] -eq 'ultra') { $env:LARP_GRAPHICS = 'ultra' }
+# No size given: use the one saved in the F10 menu (as GIMZZY 4.5).
+if (-not $Resolution -and (Test-Path -LiteralPath $settings)) {
+    $mode = Select-String -LiteralPath $settings -Pattern '^\s*resolution\s*=\s*(\d{3,5}x\d{3,5})\s*(?:[;#].*)?$' | Select-Object -Last 1
+    if ($mode) { $Resolution = $mode.Matches[0].Groups[1].Value }
+}
 if ($Resolution) { $env:LARP_RESOLUTION = $Resolution }
 # More in the log: where the frame time goes (timing reports every 5 s) and the card's own pass times.
 # Only with -Diag: both cost frame time (a timestamp query around every pass, a debug line for each audio packet).

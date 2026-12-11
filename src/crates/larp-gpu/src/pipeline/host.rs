@@ -1401,7 +1401,9 @@ fn root_signature(
         let blob = blob.ok_or_else(windows::core::Error::empty)?;
         let bytes =
             std::slice::from_raw_parts(blob.GetBufferPointer().cast::<u8>(), blob.GetBufferSize());
-        Ok((device.CreateRootSignature(0, bytes)?, bytes.to_vec()))
+        // The run's one object for it, made in the same order in every run
+        // (`super::roots`: the driver's shader cache has a pipeline by them).
+        Ok((super::roots::get(device, bytes)?, bytes.to_vec()))
     }
 }
 

@@ -86,6 +86,9 @@
 //   transform and the facing test are the title's code. It also counts lanes (u252, from byte 34000; README
 //   "Ray tracing"): blocks 0 (site 1), 1 (site 2), 2 (sites 3 and 4), 3 (sites 5 and 6), 12 and 13 the
 //   facing test;
+// - at shader model 6.10 (RT_FETCH) those reads take the committed triangle's corners from the
+//   structure (RayQuery::CommittedTriangleObjectPositions): the branch is taken for every committed
+//   triangle hit, and nothing of the copies (u254, the instance arrays, the counters u252) is bound.
 // - the title's stop: each walk counts its passes per lane (console, sites 1-7: v36, v35, v34, v34, v33, v33,
 //   v26; 0 at E, one more at each top-level pass of the wave and at each of the lane's bottom-level node
 //   tests; sites 4 and 6 start again from 0) and, after each bottom-level node test, leaves the walk with its
@@ -135,6 +138,38 @@ RaytracingAccelerationStructure scene0 : register(t248, space1);
 RaytracingAccelerationStructure scene1 : register(t249, space1);
 // The host top level of structure view 2 (table at root parameter 1, +0xC0: site 7).
 RaytracingAccelerationStructure scene2 : register(t250, space1);
+// The committed triangle hit of a site (`rq<n>_tri`) and its corners. At shader model 6.10 they come
+// from the structure itself (RayQuery::CommittedTriangleObjectPositions: the corners the build stored,
+// after the geometry's Transform3x4, in index order), below it from the layer's copies of the bottom
+// levels' positions. The build compiles this file at both (README "The hit triangle's positions").
+#define RT_FETCH (__SHADER_TARGET_MAJOR > 6 || (__SHADER_TARGET_MAJOR == 6 && __SHADER_TARGET_MINOR >= 10))
+#if RT_FETCH
+// A site's committed triangle: whether there is one, and its corners.
+struct RtTriangle { bool has; float3 p0; float3 p1; float3 p2; };
+RtTriangle rt_none() { RtTriangle t = (RtTriangle)0; return t; }
+RtTriangle rt_corners(BuiltInTrianglePositions p)
+{
+    RtTriangle t;
+    t.has = true;
+    t.p0 = p.p0;
+    t.p1 = p.p1;
+    t.p2 = p.p2;
+    return t;
+}
+// The committed triangle of query `q` (`instances`, the copies' instance array, is not read here).
+#define RT_COMMITTED(instances, q) rt_corners(q.CommittedTriangleObjectPositions())
+bool rt_has(RtTriangle t) { return t.has; }
+// Dword `at` of the triangle's 36 bytes as a copy holds them: corner at / 12, component at % 12 / 4.
+uint rt_word(RtTriangle t, uint at)
+{
+    float3 c = at < 12u ? t.p0 : (at < 24u ? t.p1 : t.p2);
+    uint i = (at % 12u) >> 2u;
+    return asuint(i == 0u ? c.x : (i == 1u ? c.y : c.z));
+}
+uint3 rt_words3(RtTriangle t, uint at) { return uint3(rt_word(t, at), rt_word(t, at + 4u), rt_word(t, at + 8u)); }
+// (the counters, u252, are bound with the copies only)
+void rt_count(uint i, bool lanes) {}
+#else
 // The layer's copies of its bottom levels' triangle positions (crates/larp-gpu/src/rt.rs, Range):
 // a copy is dword 0 the geometries G, dwords 1..G each geometry's first triangle, dword G + 1 the
 // triangles, then from byte 4 (G + 2) 36 bytes a triangle: its vertices' float3 in index order,
@@ -164,16 +199,30 @@ uint rt_triangle(uint copy, uint geometry, uint primitive)
         return RT_NONE;
     return copy + 4u * (geometries + 2u) + 36u * (first.x + primitive);
 }
-// Adds the active lanes where `lanes` holds to counter `i`, once a wave.
+// Diagnostic builds (LARP_RT_COUNTS) add the active lanes where `lanes` holds to counter `i`, once a wave;
+// otherwise nothing (vodka: the counter's atomic cost the #1 ray-tracing program up to 1.4 ms a frame).
 void rt_count(uint i, bool lanes)
 {
+#ifdef LARP_RT_COUNTS
     uint n = WaveActiveCountBits(lanes);
     if (WaveIsFirstLane() && n != 0u)
     {
         uint was;
         rt_counts.InterlockedAdd(RT_COUNTS_AT + 4u * i, n, was);
     }
+#endif
 }
+// A site's committed triangle: its pool address, or RT_NONE.
+struct RtTriangle { uint at; };
+RtTriangle rt_none() { RtTriangle t; t.at = RT_NONE; return t; }
+RtTriangle rt_in(uint at) { RtTriangle t; t.at = at; return t; }
+// The committed triangle of query `q`, whose top level's instance array is `instances`.
+#define RT_COMMITTED(instances, q) rt_in(rt_triangle(instances.Load(4u * q.CommittedInstanceIndex()), q.CommittedGeometryIndex(), q.CommittedPrimitiveIndex()))
+bool rt_has(RtTriangle t) { return t.at != RT_NONE; }
+// Dword `at` of the triangle's 36 bytes in its copy.
+uint rt_word(RtTriangle t, uint at) { return rt_pool.Load(t.at + at); }
+uint3 rt_words3(RtTriangle t, uint at) { return rt_pool.Load3(t.at + at); }
+#endif
 cbuffer _63_65 : register(b0, space0)
 {
     float4 _65_m0[5] : packoffset(c0);
@@ -963,7 +1012,7 @@ void comp_main()
                                     uint rq1_index = 0u;
                                     uint rq1_geom = 0u;
                                     uint rq1_prim = 0u;
-                                    uint rq1_tri = RT_NONE;
+                                    RtTriangle rq1_tri = rt_none();
                                     float3x4 rq1_o2w = (float3x4)0;
                                     bool rq1_hit = false;
                                     uint rq1_n = 0u;  // the walk's iteration count (console v36): the candidates the loop ran
@@ -1001,7 +1050,7 @@ void comp_main()
                                             if ((0.0f < rq_tmax) && !any(isnan(rq_o)) && !any(isnan(rq_d)))
                                             {
                                                 RayDesc rq_ray = { rq_o, 0.0f, rq_d, rq_tmax };
-                                                RayQuery<RAY_FLAG_CULL_BACK_FACING_TRIANGLES> rq;
+                                                RayQuery<RAY_FLAG_CULL_BACK_FACING_TRIANGLES | RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES> rq;
                                                 rq.TraceRayInline(scene0, RAY_FLAG_CULL_BACK_FACING_TRIANGLES, _975, rq_ray);
                                                 while (rq.Proceed())
                                                 {
@@ -1556,7 +1605,7 @@ void comp_main()
                                                     rq1_index = rq.CommittedInstanceIndex();
                                                     rq1_geom = rq.CommittedGeometryIndex();
                                                     rq1_prim = rq.CommittedPrimitiveIndex();
-                                                    rq1_tri = rt_triangle(rt_instances0.Load(4u * rq.CommittedInstanceIndex()), rq.CommittedGeometryIndex(), rq.CommittedPrimitiveIndex());
+                                                    rq1_tri = RT_COMMITTED(rt_instances0, rq);
                                                     rq1_o2w = rq.CommittedObjectToWorld3x4();
                                                 }
                                             }
@@ -1797,9 +1846,9 @@ void comp_main()
                                             else
                                             {
                                                 uint _20526 = 7u & _20245;
-                                                // The position reads: the committed hit's triangle in its bottom level's copy
-                                                // (rq1_tri), when its instance has one.
-                                                bool _20527 = rq1_tri != RT_NONE;
+                                                // The position reads: the committed hit's triangle (rq1_tri), its corners from the
+                                                // structure at shader model 6.10, else from its bottom level's copy when its instance has one.
+                                                bool _20527 = rt_has(rq1_tri);
                                                 rt_count(0u, true);
                                                 rt_count(1u, _20527);
                                                 bool _20528 = !_20527;
@@ -1866,9 +1915,9 @@ void comp_main()
                                                     uint _20754 = asuint(_20751.x);
                                                     uint _20764 = min((_198 + _20754), 999999u);
                                                     uint _20769 = min((asuint(_20751.y) + (_20710 & 65535u)), 2147483584u) >> 2u;
-                                                    uint _20771 = (rt_pool.Load(rq1_tri + 12u));
-                                                    uint _20774 = (rt_pool.Load(rq1_tri + 12u + 4u));
-                                                    uint _20777 = (rt_pool.Load(rq1_tri + 12u + 8u));
+                                                    uint _20771 = (rt_word(rq1_tri, 12u));
+                                                    uint _20774 = (rt_word(rq1_tri, 12u + 4u));
+                                                    uint _20777 = (rt_word(rq1_tri, 12u + 8u));
                                                     float3 _20779 = asfloat(uint3(_20771, _20774, _20777));
                                                     float _20780 = _20779.x;
                                                     float _20782 = _20779.y;
@@ -1879,9 +1928,9 @@ void comp_main()
                                                     uint _20803 = asuint(_20800.x);
                                                     uint _20813 = min((_198 + _20803), 999999u);
                                                     uint _20818 = min((asuint(_20800.y) + (_20719 & 65535u)), 2147483584u) >> 2u;
-                                                    uint _20820 = (rt_pool.Load(rq1_tri + 0u));
-                                                    uint _20823 = (rt_pool.Load(rq1_tri + 0u + 4u));
-                                                    uint _20826 = (rt_pool.Load(rq1_tri + 0u + 8u));
+                                                    uint _20820 = (rt_word(rq1_tri, 0u));
+                                                    uint _20823 = (rt_word(rq1_tri, 0u + 4u));
+                                                    uint _20826 = (rt_word(rq1_tri, 0u + 8u));
                                                     float3 _20828 = asfloat(uint3(_20820, _20823, _20826));
                                                     float _20829 = _20828.x;
                                                     float _20831 = _20828.y;
@@ -1892,7 +1941,7 @@ void comp_main()
                                                     uint _20853 = asuint(_20850.x);
                                                     uint _20863 = min((_198 + _20853), 999999u);
                                                     uint _20868 = min((asuint(_20850.y) + (_20728 & 65535u)), 2147483584u) >> 2u;
-                                                    float3 _20878 = asfloat(uint3((rt_pool.Load(rq1_tri + 24u)), (rt_pool.Load(rq1_tri + 24u + 4u)), (rt_pool.Load(rq1_tri + 24u + 8u))));
+                                                    float3 _20878 = asfloat(uint3((rt_word(rq1_tri, 24u)), (rt_word(rq1_tri, 24u + 4u)), (rt_word(rq1_tri, 24u + 8u))));
                                                     float _20879 = _20878.x;
                                                     float _20881 = _20878.y;
                                                     float _20883 = _20878.z;
@@ -2821,7 +2870,7 @@ void comp_main()
                                         uint rq34_index = 0u;
                                         uint rq34_geom = 0u;
                                         uint rq34_prim = 0u;
-                                        uint rq34_tri = RT_NONE;
+                                        RtTriangle rq34_tri = rt_none();
                                         float3x4 rq34_o2w = (float3x4)0;
                                         bool rq3_hit = false;
                                         uint rq3_n = 0u;  // the walk's iteration count (console v34): the candidates the loop ran
@@ -2858,7 +2907,7 @@ void comp_main()
                                                 if ((0.0f < rq_tmax) && !any(isnan(rq_o)) && !any(isnan(rq_d)))
                                                 {
                                                     RayDesc rq_ray = { rq_o, 0.0f, rq_d, rq_tmax };
-                                                    RayQuery<RAY_FLAG_CULL_BACK_FACING_TRIANGLES> rq;
+                                                    RayQuery<RAY_FLAG_CULL_BACK_FACING_TRIANGLES | RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES> rq;
                                                     rq.TraceRayInline(scene1, RAY_FLAG_CULL_BACK_FACING_TRIANGLES, _975, rq_ray);
                                                     while (rq.Proceed())
                                                     {
@@ -3548,7 +3597,7 @@ void comp_main()
                                                         rq34_index = rq.CommittedInstanceIndex();
                                                         rq34_geom = rq.CommittedGeometryIndex();
                                                         rq34_prim = rq.CommittedPrimitiveIndex();
-                                                        rq34_tri = rt_triangle(rt_instances1.Load(4u * rq.CommittedInstanceIndex()), rq.CommittedGeometryIndex(), rq.CommittedPrimitiveIndex());
+                                                        rq34_tri = RT_COMMITTED(rt_instances1, rq);
                                                         rq34_o2w = rq.CommittedObjectToWorld3x4();
                                                     }
                                                 }
@@ -3761,7 +3810,7 @@ void comp_main()
                                                             if ((0.0f < rq_tmax) && !any(isnan(rq_o)) && !any(isnan(rq_d)))
                                                             {
                                                                 RayDesc rq_ray = { rq_o, 0.0f, rq_d, rq_tmax };
-                                                                RayQuery<RAY_FLAG_CULL_BACK_FACING_TRIANGLES> rq;
+                                                                RayQuery<RAY_FLAG_CULL_BACK_FACING_TRIANGLES | RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES> rq;
                                                                 rq.TraceRayInline(scene0, RAY_FLAG_CULL_BACK_FACING_TRIANGLES, _975, rq_ray);
                                                                 while (rq.Proceed())
                                                                 {
@@ -4276,7 +4325,7 @@ void comp_main()
                                                                     rq34_index = rq.CommittedInstanceIndex();
                                                                     rq34_geom = rq.CommittedGeometryIndex();
                                                                     rq34_prim = rq.CommittedPrimitiveIndex();
-                                                                    rq34_tri = rt_triangle(rt_instances0.Load(4u * rq.CommittedInstanceIndex()), rq.CommittedGeometryIndex(), rq.CommittedPrimitiveIndex());
+                                                                    rq34_tri = RT_COMMITTED(rt_instances0, rq);
                                                                     rq34_o2w = rq.CommittedObjectToWorld3x4();
                                                                 }
                                                             }
@@ -4565,9 +4614,9 @@ void comp_main()
                                                     else
                                                     {
                                                         uint _30398 = 7u & _30112;
-                                                        // The position reads: the committed hit's triangle in its bottom level's copy
-                                                        // (rq34_tri), when its instance has one.
-                                                        bool _30399 = rq34_tri != RT_NONE;
+                                                        // The position reads: the committed hit's triangle (rq34_tri), its corners from the
+                                                        // structure at shader model 6.10, else from its bottom level's copy when its instance has one.
+                                                        bool _30399 = rt_has(rq34_tri);
                                                         rt_count(6u, true);
                                                         rt_count(7u, _30399);
                                                         bool _30400 = !_30399;
@@ -4631,9 +4680,9 @@ void comp_main()
                                                             uint _30619 = asuint(_30616.x);
                                                             uint _30629 = min((_198 + _30619), 999999u);
                                                             uint _30634 = min((asuint(_30616.y) + (_30573 & 65535u)), 2147483584u) >> 2u;
-                                                            uint _30636 = (rt_pool.Load(rq34_tri + 12u));
-                                                            uint _30639 = (rt_pool.Load(rq34_tri + 12u + 4u));
-                                                            uint _30642 = (rt_pool.Load(rq34_tri + 12u + 8u));
+                                                            uint _30636 = (rt_word(rq34_tri, 12u));
+                                                            uint _30639 = (rt_word(rq34_tri, 12u + 4u));
+                                                            uint _30642 = (rt_word(rq34_tri, 12u + 8u));
                                                             float3 _30644 = asfloat(uint3(_30636, _30639, _30642));
                                                             float _30645 = _30644.x;
                                                             float _30647 = _30644.y;
@@ -4645,9 +4694,9 @@ void comp_main()
                                                             uint _30676 = asuint(_30673.x);
                                                             uint _30686 = min((_198 + _30676), 999999u);
                                                             uint _30691 = min((asuint(_30673.y) + (_30591 & 65535u)), 2147483584u) >> 2u;
-                                                            uint _30693 = (rt_pool.Load(rq34_tri + 0u));
-                                                            uint _30696 = (rt_pool.Load(rq34_tri + 0u + 4u));
-                                                            uint _30699 = (rt_pool.Load(rq34_tri + 0u + 8u));
+                                                            uint _30693 = (rt_word(rq34_tri, 0u));
+                                                            uint _30696 = (rt_word(rq34_tri, 0u + 4u));
+                                                            uint _30699 = (rt_word(rq34_tri, 0u + 8u));
                                                             float3 _30701 = asfloat(uint3(_30693, _30696, _30699));
                                                             float _30702 = _30701.x;
                                                             float _30704 = _30701.y;
@@ -4658,7 +4707,7 @@ void comp_main()
                                                             uint _30725 = asuint(_30722.x);
                                                             uint _30735 = min((_198 + _30725), 999999u);
                                                             uint _30740 = min((asuint(_30722.y) + (_30600 & 65535u)), 2147483584u) >> 2u;
-                                                            float3 _30750 = asfloat(uint3((rt_pool.Load(rq34_tri + 24u)), (rt_pool.Load(rq34_tri + 24u + 4u)), (rt_pool.Load(rq34_tri + 24u + 8u))));
+                                                            float3 _30750 = asfloat(uint3((rt_word(rq34_tri, 24u)), (rt_word(rq34_tri, 24u + 4u)), (rt_word(rq34_tri, 24u + 8u))));
                                                             float _30751 = _30750.x;
                                                             float _30753 = _30750.y;
                                                             float _30755 = _30750.z;
@@ -5559,7 +5608,7 @@ void comp_main()
                                     uint rq2_index = 0u;
                                     uint rq2_geom = 0u;
                                     uint rq2_prim = 0u;
-                                    uint rq2_tri = RT_NONE;
+                                    RtTriangle rq2_tri = rt_none();
                                     float3x4 rq2_o2w = (float3x4)0;
                                     bool rq2_hit = false;
                                     uint rq2_n = 0u;  // the walk's iteration count (console v35): the candidates the loop ran
@@ -5598,7 +5647,7 @@ void comp_main()
                                             if ((0.0f < rq_tmax) && !any(isnan(rq_o)) && !any(isnan(rq_d)))
                                             {
                                                 RayDesc rq_ray = { rq_o, 0.0f, rq_d, rq_tmax };
-                                                RayQuery<RAY_FLAG_CULL_BACK_FACING_TRIANGLES> rq;
+                                                RayQuery<RAY_FLAG_CULL_BACK_FACING_TRIANGLES | RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES> rq;
                                                 rq.TraceRayInline(scene0, RAY_FLAG_CULL_BACK_FACING_TRIANGLES, _975, rq_ray);
                                                 while (rq.Proceed())
                                                 {
@@ -6089,7 +6138,7 @@ void comp_main()
                                                     rq2_index = rq.CommittedInstanceIndex();
                                                     rq2_geom = rq.CommittedGeometryIndex();
                                                     rq2_prim = rq.CommittedPrimitiveIndex();
-                                                    rq2_tri = rt_triangle(rt_instances0.Load(4u * rq.CommittedInstanceIndex()), rq.CommittedGeometryIndex(), rq.CommittedPrimitiveIndex());
+                                                    rq2_tri = RT_COMMITTED(rt_instances0, rq);
                                                     rq2_o2w = rq.CommittedObjectToWorld3x4();
                                                 }
                                             }
@@ -6323,9 +6372,9 @@ void comp_main()
                                             else
                                             {
                                                 uint _5628 = 7u & _5348;
-                                                // The position reads: the committed hit's triangle in its bottom level's copy
-                                                // (rq2_tri), when its instance has one.
-                                                bool _5629 = rq2_tri != RT_NONE;
+                                                // The position reads: the committed hit's triangle (rq2_tri), its corners from the
+                                                // structure at shader model 6.10, else from its bottom level's copy when its instance has one.
+                                                bool _5629 = rt_has(rq2_tri);
                                                 rt_count(3u, true);
                                                 rt_count(4u, _5629);
                                                 bool _5630 = !_5629;
@@ -6392,9 +6441,9 @@ void comp_main()
                                                     uint _5861 = asuint(_5858.x);
                                                     uint _5871 = min((_198 + _5861), 999999u);
                                                     uint _5876 = min((asuint(_5858.y) + (_5817 & 65535u)), 2147483584u) >> 2u;
-                                                    uint _5878 = (rt_pool.Load(rq2_tri + 12u));
-                                                    uint _5881 = (rt_pool.Load(rq2_tri + 12u + 4u));
-                                                    uint _5884 = (rt_pool.Load(rq2_tri + 12u + 8u));
+                                                    uint _5878 = (rt_word(rq2_tri, 12u));
+                                                    uint _5881 = (rt_word(rq2_tri, 12u + 4u));
+                                                    uint _5884 = (rt_word(rq2_tri, 12u + 8u));
                                                     float3 _5886 = asfloat(uint3(_5878, _5881, _5884));
                                                     float _5887 = _5886.x;
                                                     float _5889 = _5886.y;
@@ -6405,9 +6454,9 @@ void comp_main()
                                                     uint _5910 = asuint(_5907.x);
                                                     uint _5920 = min((_198 + _5910), 999999u);
                                                     uint _5925 = min((asuint(_5907.y) + (_5826 & 65535u)), 2147483584u) >> 2u;
-                                                    uint _5927 = (rt_pool.Load(rq2_tri + 0u));
-                                                    uint _5930 = (rt_pool.Load(rq2_tri + 0u + 4u));
-                                                    uint _5933 = (rt_pool.Load(rq2_tri + 0u + 8u));
+                                                    uint _5927 = (rt_word(rq2_tri, 0u));
+                                                    uint _5930 = (rt_word(rq2_tri, 0u + 4u));
+                                                    uint _5933 = (rt_word(rq2_tri, 0u + 8u));
                                                     float3 _5935 = asfloat(uint3(_5927, _5930, _5933));
                                                     float _5936 = _5935.x;
                                                     float _5938 = _5935.y;
@@ -6418,7 +6467,7 @@ void comp_main()
                                                     uint _5960 = asuint(_5957.x);
                                                     uint _5970 = min((_198 + _5960), 999999u);
                                                     uint _5975 = min((asuint(_5957.y) + (_5835 & 65535u)), 2147483584u) >> 2u;
-                                                    float3 _5985 = asfloat(uint3((rt_pool.Load(rq2_tri + 24u)), (rt_pool.Load(rq2_tri + 24u + 4u)), (rt_pool.Load(rq2_tri + 24u + 8u))));
+                                                    float3 _5985 = asfloat(uint3((rt_word(rq2_tri, 24u)), (rt_word(rq2_tri, 24u + 4u)), (rt_word(rq2_tri, 24u + 8u))));
                                                     float _5986 = _5985.x;
                                                     float _5988 = _5985.y;
                                                     float _5990 = _5985.z;
@@ -7340,7 +7389,7 @@ void comp_main()
                                         uint rq56_index = 0u;
                                         uint rq56_geom = 0u;
                                         uint rq56_prim = 0u;
-                                        uint rq56_tri = RT_NONE;
+                                        RtTriangle rq56_tri = rt_none();
                                         float3x4 rq56_o2w = (float3x4)0;
                                         bool rq5_hit = false;
                                         uint rq5_n = 0u;  // the walk's iteration count (console v33): the candidates the loop ran
@@ -7376,7 +7425,7 @@ void comp_main()
                                                 if ((0.0f < rq_tmax) && !any(isnan(rq_o)) && !any(isnan(rq_d)))
                                                 {
                                                     RayDesc rq_ray = { rq_o, 0.0f, rq_d, rq_tmax };
-                                                    RayQuery<RAY_FLAG_CULL_BACK_FACING_TRIANGLES> rq;
+                                                    RayQuery<RAY_FLAG_CULL_BACK_FACING_TRIANGLES | RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES> rq;
                                                     rq.TraceRayInline(scene1, RAY_FLAG_CULL_BACK_FACING_TRIANGLES, _975, rq_ray);
                                                     while (rq.Proceed())
                                                     {
@@ -8001,7 +8050,7 @@ void comp_main()
                                                         rq56_index = rq.CommittedInstanceIndex();
                                                         rq56_geom = rq.CommittedGeometryIndex();
                                                         rq56_prim = rq.CommittedPrimitiveIndex();
-                                                        rq56_tri = rt_triangle(rt_instances1.Load(4u * rq.CommittedInstanceIndex()), rq.CommittedGeometryIndex(), rq.CommittedPrimitiveIndex());
+                                                        rq56_tri = RT_COMMITTED(rt_instances1, rq);
                                                         rq56_o2w = rq.CommittedObjectToWorld3x4();
                                                     }
                                                 }
@@ -8205,7 +8254,7 @@ void comp_main()
                                                             if ((0.0f < rq_tmax) && !any(isnan(rq_o)) && !any(isnan(rq_d)))
                                                             {
                                                                 RayDesc rq_ray = { rq_o, 0.0f, rq_d, rq_tmax };
-                                                                RayQuery<RAY_FLAG_CULL_BACK_FACING_TRIANGLES> rq;
+                                                                RayQuery<RAY_FLAG_CULL_BACK_FACING_TRIANGLES | RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES> rq;
                                                                 rq.TraceRayInline(scene0, RAY_FLAG_CULL_BACK_FACING_TRIANGLES, _975, rq_ray);
                                                                 while (rq.Proceed())
                                                                 {
@@ -8687,7 +8736,7 @@ void comp_main()
                                                                     rq56_index = rq.CommittedInstanceIndex();
                                                                     rq56_geom = rq.CommittedGeometryIndex();
                                                                     rq56_prim = rq.CommittedPrimitiveIndex();
-                                                                    rq56_tri = rt_triangle(rt_instances0.Load(4u * rq.CommittedInstanceIndex()), rq.CommittedGeometryIndex(), rq.CommittedPrimitiveIndex());
+                                                                    rq56_tri = RT_COMMITTED(rt_instances0, rq);
                                                                     rq56_o2w = rq.CommittedObjectToWorld3x4();
                                                                 }
                                                             }
@@ -8970,9 +9019,9 @@ void comp_main()
                                                     else
                                                     {
                                                         uint _15164 = 7u & _14880;
-                                                        // The position reads: the committed hit's triangle in its bottom level's copy
-                                                        // (rq56_tri), when its instance has one.
-                                                        bool _15165 = rq56_tri != RT_NONE;
+                                                        // The position reads: the committed hit's triangle (rq56_tri), its corners from the
+                                                        // structure at shader model 6.10, else from its bottom level's copy when its instance has one.
+                                                        bool _15165 = rt_has(rq56_tri);
                                                         rt_count(9u, true);
                                                         rt_count(10u, _15165);
                                                         bool _15166 = !_15165;
@@ -9036,9 +9085,9 @@ void comp_main()
                                                             uint _15385 = asuint(_15382.x);
                                                             uint _15395 = min((_198 + _15385), 999999u);
                                                             uint _15400 = min((asuint(_15382.y) + (_15339 & 65535u)), 2147483584u) >> 2u;
-                                                            uint _15402 = (rt_pool.Load(rq56_tri + 12u));
-                                                            uint _15405 = (rt_pool.Load(rq56_tri + 12u + 4u));
-                                                            uint _15408 = (rt_pool.Load(rq56_tri + 12u + 8u));
+                                                            uint _15402 = (rt_word(rq56_tri, 12u));
+                                                            uint _15405 = (rt_word(rq56_tri, 12u + 4u));
+                                                            uint _15408 = (rt_word(rq56_tri, 12u + 8u));
                                                             float3 _15410 = asfloat(uint3(_15402, _15405, _15408));
                                                             float _15411 = _15410.x;
                                                             float _15413 = _15410.y;
@@ -9050,9 +9099,9 @@ void comp_main()
                                                             uint _15442 = asuint(_15439.x);
                                                             uint _15452 = min((_198 + _15442), 999999u);
                                                             uint _15457 = min((asuint(_15439.y) + (_15357 & 65535u)), 2147483584u) >> 2u;
-                                                            uint _15459 = (rt_pool.Load(rq56_tri + 0u));
-                                                            uint _15462 = (rt_pool.Load(rq56_tri + 0u + 4u));
-                                                            uint _15465 = (rt_pool.Load(rq56_tri + 0u + 8u));
+                                                            uint _15459 = (rt_word(rq56_tri, 0u));
+                                                            uint _15462 = (rt_word(rq56_tri, 0u + 4u));
+                                                            uint _15465 = (rt_word(rq56_tri, 0u + 8u));
                                                             float3 _15467 = asfloat(uint3(_15459, _15462, _15465));
                                                             float _15468 = _15467.x;
                                                             float _15470 = _15467.y;
@@ -9063,7 +9112,7 @@ void comp_main()
                                                             uint _15491 = asuint(_15488.x);
                                                             uint _15501 = min((_198 + _15491), 999999u);
                                                             uint _15506 = min((asuint(_15488.y) + (_15366 & 65535u)), 2147483584u) >> 2u;
-                                                            float3 _15516 = asfloat(uint3((rt_pool.Load(rq56_tri + 24u)), (rt_pool.Load(rq56_tri + 24u + 4u)), (rt_pool.Load(rq56_tri + 24u + 8u))));
+                                                            float3 _15516 = asfloat(uint3((rt_word(rq56_tri, 24u)), (rt_word(rq56_tri, 24u + 4u)), (rt_word(rq56_tri, 24u + 8u))));
                                                             float _15517 = _15516.x;
                                                             float _15519 = _15516.y;
                                                             float _15521 = _15516.z;
@@ -11088,7 +11137,7 @@ void comp_main()
                                                 if ((0.0f < rq_tmax) && !any(isnan(rq_o)) && !any(isnan(rq_d)))
                                                 {
                                                     RayDesc rq_ray = { rq_o, 0.0f, rq_d, rq_tmax };
-                                                    RayQuery<RAY_FLAG_FORCE_NON_OPAQUE> rq;
+                                                    RayQuery<RAY_FLAG_FORCE_NON_OPAQUE | RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES> rq;
                                                     rq.TraceRayInline(scene2, RAY_FLAG_FORCE_NON_OPAQUE, 255u, rq_ray);
                                                     while (rq.Proceed())
                                                     {

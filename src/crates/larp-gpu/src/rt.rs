@@ -3359,7 +3359,8 @@ fn record_jobs(ready: &Ready, l: &HostList, t: &HostList, mut jobs: Vec<Job>, re
                     .filter(|s| s.gpu == gpu)
                     .and_then(|s| s.range.clone())
                     .filter(|r| r.len >= len);
-                let range = if triangles == 0 {
+                // No replacement in use reads copies (shader model 6.10): none is made.
+                let range = if triangles == 0 || !crate::shader_replace::positions_read() {
                     None
                 } else if let Some(own) = own {
                     POS[X_IN_PLACE].fetch_add(1, Ordering::Relaxed);

@@ -133,7 +133,7 @@ pub fn no_vignette_summary() -> Option<String> {
 /// The rules of [`CODE`] (and, switched on, [`NO_VIGNETTE`]) for a program's GFX10 code as
 /// stored, on this host, in the table's order: a program may have several, each a stretch of
 /// its own.
-fn code_rules(code: &[u8]) -> impl Iterator<Item = &'static Code> {
+pub(super) fn code_rules(code: &[u8]) -> impl Iterator<Item = &'static Code> {
     let (len, fnv) = (code.len(), code_key(code));
     let opt_in: &[Code] = if no_vignette() { NO_VIGNETTE } else { &[] };
     CODE.iter()
@@ -785,19 +785,11 @@ mod no_vignette_tests {
 mod tiled_shadow_tests {
     use super::stripped_gone_of;
 
-    /// The nine tiled shadow programs (gamingwithhomie/larp#432). They keep the whole stall
-    /// guard: leaving its cautious half out for them hung an RTX 4080 (Xid 109).
-    const SHADOWS: [u64; 9] = [
-        0xd7db57731ada919b,
-        0xb4b0427232707598,
-        0xabd7a22106898c66,
-        0xf133e35efed2a48a,
-        0x20b78ee12ecdb57d,
-        0xce79e9eba7ae0348,
-        0xfa0bd10a35bfef3c,
-        0x922e1d0ee1e19a85,
-        0xbe6ce5d849d51127,
-    ];
+    /// The tiled shadow programs that stay in STRIPPED_GONE (gamingwithhomie/larp#432). They keep
+    /// the whole stall guard: leaving its cautious half out hung an RTX 4080 (Xid 109). The other six
+    /// of the nine (f133e35e, 20b78ee1, ce79e9eb, fa0bd10a, 922e1d0e, be6ce5d8: the cascades) were
+    /// taken out in V4.5 as in the WIESZJAK build, which translates them as the default ladder does.
+    const SHADOWS: [u64; 3] = [0xd7db57731ada919b, 0xb4b0427232707598, 0xabd7a22106898c66];
 
     #[test]
     fn every_shadow_program_is_stripped_gone() {

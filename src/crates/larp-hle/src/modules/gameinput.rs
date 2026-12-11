@@ -46,6 +46,7 @@ pub(crate) fn f10_open() -> bool {
 mod script;
 mod sdl;
 mod taps;
+mod touchpad;
 mod stats;
 
 /// The documented errors.
@@ -518,8 +519,14 @@ impl Device {
             id,
             root_id: id,
             supported_input: kind(index),
-            // Low and high frequency.
-            rumble_motors: if index == PAD { 0x3 } else { 0 },
+            // Low and high frequency, and the trigger motors for a PlayStation
+            // pad (their levels are the triggers' vibration where the title
+            // has no effect of its own; larpcity/larp#1525, VODKA 0.5.4).
+            rumble_motors: if index == PAD {
+                if playstation::trigger_motors() { 0xF } else { 0x3 }
+            } else {
+                0
+            },
             ..Default::default()
         };
         Device {
@@ -738,9 +745,17 @@ impl Hub {
     fn rumble(&self) {
         let wanted = self.rumble.swap(0, Ordering::Relaxed);
         if wanted & RUMBLE_SET != 0 {
-            let mut rumbler = lock(&self.rumbler);
-            for slot in 0..PADS {
-                rumbler(slot, (wanted >> 16) as u16, wanted as u16);
+            let (low, high) = ((wanted >> 16) as u16, wanted as u16);
+            {
+                let mut rumbler = lock(&self.rumbler);
+                for slot in 0..PADS {
+                    rumbler(slot, low, high);
+                }
+            }
+            // PlayStation pads read over HID: their readers send the speeds
+            // with the next report (with the trigger effects and light bar).
+            for &id in lock(&PS_IDS).iter() {
+                playstation::rumble(id, low, high);
             }
         }
     }
@@ -752,7 +767,7 @@ impl Hub {
     /// Reads the host once; device callbacks run on the calling thread.
     fn poll(&self) {
         stats::poll_begins();
-        let (pads, keys) = {
+        let (mut pads, keys) = {
             let asked = Instant::now();
             let mut source = lock(&self.source);
             let wait = asked.elapsed();
@@ -762,6 +777,7 @@ impl Hub {
             stats::poll_host(wait, typed.elapsed());
             (pads, keys)
         };
+        playstation_pads(&mut pads);
         stats::host_pads(&pads, now());
         #[cfg(feature = "diagnostics")]
         let keys = record_keys(keys);
@@ -1320,13 +1336,86 @@ pub fn install_dualsense() {
     haptics::install();
 }
 
-/// Before the process ends: the triggers let go and the haptics stop.
+/// Before the process ends, from any of its ways out and more than once: the triggers let
+/// go, the motors stop and the haptics stop.
 pub fn release_dualsense() {
     haptics::stop();
-    if playstation::present() {
+    if playstation::hid_owns() {
+        playstation::stop_rumble();
+    } else if playstation::present() {
         playstation::release();
-        // The pad thread writes on its next turn.
+        // SDL's pad thread writes on its next turn.
         std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+}
+
+/// [`release_dualsense`], by the name VODKA's reader knows it.
+#[cfg(test)]
+pub(crate) fn shutdown() {
+    haptics::stop();
+    playstation::stop_rumble();
+}
+
+/// The motors stopped and the triggers let go on the PlayStation pads read over HID; `true`
+/// when a pad was told to.
+#[cfg(test)]
+pub(crate) fn stop_playstation_rumble() -> bool {
+    playstation::stop_rumble()
+}
+
+/// Whether a PlayStation pad is listed among the host's devices (the device list is asked:
+/// for the start, not for every frame).
+pub fn playstation_pad_listed() -> bool {
+    playstation::listed()
+}
+
+/// Whether XInput lists a pad in any of its four slots (an Xbox pad, or one a remapper
+/// presents as such).
+pub fn xinput_pad_connected() -> bool {
+    use windows_sys::Win32::UI::Input::XboxController::{XINPUT_STATE, XInputGetState};
+    (0..4u32).any(|slot| {
+        // SAFETY: a plain structure for the system to fill.
+        let mut state: XINPUT_STATE = unsafe { std::mem::zeroed() };
+        // SAFETY: a slot of XInput's four and room for its state.
+        unsafe { XInputGetState(slot, &mut state) == 0 }
+    })
+}
+
+/// `key_icons = auto`: the button pictures for the pads connected now, as
+/// `larp_game::prompts::hook::set_icons` takes them: PlayStation symbols (2) with a PlayStation
+/// pad listed, the title's own Xbox ones (0) with another pad, else the keys (1).
+pub fn icons_for_pads() -> u8 {
+    if playstation_pad_listed() {
+        2
+    } else if xinput_pad_connected() {
+        0
+    } else {
+        1
+    }
+}
+
+/// The connection ids of the PlayStation pads read over HID at the last poll
+/// (their rumble goes to them by id).
+static PS_IDS: Mutex<Vec<u64>> = Mutex::new(Vec::new());
+
+/// PlayStation pads read over HID (USB and Bluetooth, no SDL3 needed; VODKA 0.5.4's reader)
+/// take the host slots the source left empty, oldest connection first: [`one_pad`] then
+/// treats them as any other host pad. Not while SDL has them (`LARP_DS_SDL=1`).
+fn playstation_pads(pads: &mut [Option<PadState>; PADS]) {
+    if !playstation::hid_owns() {
+        return;
+    }
+    static FOUND: Mutex<Vec<(u64, PadState)>> = Mutex::new(Vec::new());
+    let mut found = lock(&FOUND);
+    playstation::pads_into(&mut found);
+    let mut ids = lock(&PS_IDS);
+    ids.clear();
+    ids.extend(found.iter().map(|&(id, _)| id));
+    for &(_, state) in found.iter() {
+        let Some(slot) = pads.iter().position(Option::is_none) else {
+            break;
+        };
+        pads[slot] = Some(state);
     }
 }
 

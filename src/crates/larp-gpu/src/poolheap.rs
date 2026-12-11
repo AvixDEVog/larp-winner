@@ -95,8 +95,8 @@ use windows::Win32::Graphics::Direct3D12::{
     D3D12_FEATURE_D3D12_OPTIONS, D3D12_FEATURE_DATA_D3D12_OPTIONS, D3D12_HEAP_DESC, D3D12_HEAP_FLAG_ALLOW_ONLY_BUFFERS,
     D3D12_HEAP_FLAG_ALLOW_ONLY_NON_RT_DS_TEXTURES, D3D12_HEAP_FLAG_ALLOW_ONLY_RT_DS_TEXTURES, D3D12_HEAP_FLAG_NONE,
     D3D12_HEAP_FLAGS, D3D12_HEAP_PROPERTIES, D3D12_HEAP_TYPE_DEFAULT, D3D12_RESOURCE_DESC, D3D12_RESOURCE_DIMENSION_BUFFER,
-    D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL, D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET, D3D12_RESOURCE_HEAP_TIER_2, ID3D12Heap,
-    ID3D12Resource,
+    D3D12_RESIDENCY_PRIORITY_HIGH, D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL, D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET,
+    D3D12_RESOURCE_HEAP_TIER_2, ID3D12Device1, ID3D12Heap, ID3D12Pageable, ID3D12Resource,
 };
 
 const PAGE: usize = 64 << 10;
@@ -433,14 +433,20 @@ fn lay_out(
         size: u64,
         alignment: u64,
         heap: usize,
+        /// Its bytes on the console, and the part of each of the title's pages under it
+        /// (page, from, to within the page): for [`allowed_overlap`].
+        bytes: u64,
+        spans: Vec<([usize; 2], usize, usize)>,
     }
     /// Largest first, each at the lowest offset (0, or the end of one
     /// placed) where everything placed that it would overlap shares a page
-    /// with it; only the members `keep` says. Each heap's (from, to, member),
-    /// and each member's offset.
+    /// with it, by no more bytes than `allow` says of the two; only the
+    /// members `keep` says. Each heap's (from, to, member), and each
+    /// member's offset.
     fn pack(
         ones: &[One],
         shares: &[Vec<bool>],
+        allow: &dyn Fn(usize, usize) -> u64,
         heaps_n: usize,
         keep: impl Fn(usize) -> bool,
     ) -> (Vec<Vec<(u64, u64, usize)>>, Vec<u64>) {
@@ -455,7 +461,13 @@ fn lay_out(
             let at = ends[one.heap]
                 .iter()
                 .map(|&end| end.next_multiple_of(one.alignment))
-                .find(|&at| there.iter().all(|&(from, to, j)| to <= at || from >= at + one.size || shares[i][j]))
+                .find(|&at| {
+                    there.iter().all(|&(from, to, j)| {
+                        to <= at
+                            || from >= at + one.size
+                            || (shares[i][j] && to.min(at + one.size) - from.max(at) <= allow(i, j))
+                    })
+                })
                 .unwrap_or(0);
             offsets[i] = at;
             there.push((at, at + one.size, i));
@@ -517,7 +529,21 @@ fn lay_out(
                 info.Alignment.max(castable.map_or(0, |c| c.1)).max(PAGE as u64),
             )
         };
-        ones.push(One { address, desc: m.desc, size, alignment, heap: if one_heap { 0 } else { kind(&m.desc) } });
+        let first = pages.partition_point(|p| p.0 < address & !(PAGE - 1));
+        let spans = pages[first..]
+            .iter()
+            .take_while(|p| p.0 < m.end)
+            .map(|p| (p.1, address.max(p.0) - p.0, m.end.min(p.0 + PAGE) - p.0))
+            .collect();
+        ones.push(One {
+            address,
+            desc: m.desc,
+            size,
+            alignment,
+            heap: if one_heap { 0 } else { kind(&m.desc) },
+            bytes: (m.end - address) as u64,
+            spans,
+        });
     }
     let mut shares: Vec<Vec<bool>> = vec![vec![false; ones.len()]; ones.len()];
     for there in by_page.values() {
@@ -527,8 +553,43 @@ fn lay_out(
             }
         }
     }
+    // Two members that share a page of the title's mostly overlap on part of their bytes
+    // only, and the title reads what it kept in the rest, across an UNDEFINED barrier too.
+    // Overlapped whole on the host, those bytes were written over: bright red, blue and
+    // purple outlines along water edges and around shapes over water. So two overlap on the
+    // host by no more than the console bytes they have in common, scaled to host size
+    // (larpcity/larp #1816 by hasmangreg and ivorycrayon, as VODKA 0.5.3 has it;
+    // `LARP_ALIAS_OVERLAP_LIMIT=0`: as before).
+    let limit_overlap = alias_overlap_limit();
+    let common: Vec<Vec<u64>> = if limit_overlap {
+        let mut on_page: HashMap<[usize; 2], Vec<(usize, usize, usize)>> = HashMap::new();
+        for (i, one) in ones.iter().enumerate() {
+            for &(page, lo, hi) in &one.spans {
+                on_page.entry(page).or_default().push((i, lo, hi));
+            }
+        }
+        let mut c = vec![vec![0u64; ones.len()]; ones.len()];
+        for there in on_page.values() {
+            for &(i, a0, a1) in there {
+                for &(j, b0, b1) in there {
+                    if i != j && a1.min(b1) > a0.max(b0) {
+                        c[i][j] += (a1.min(b1) - a0.max(b0)) as u64;
+                    }
+                }
+            }
+        }
+        c
+    } else {
+        Vec::new()
+    };
+    let allow = |i: usize, j: usize| -> u64 {
+        if !limit_overlap {
+            return u64::MAX;
+        }
+        allowed_overlap(common[i][j], ones[i].bytes, ones[i].size, ones[j].bytes, ones[j].size)
+    };
     let heaps_n = if one_heap { 1 } else { 3 };
-    let (placed, offsets) = pack(&ones, &shares, heaps_n, |_| true);
+    let (placed, offsets) = pack(&ones, &shares, &allow, heaps_n, |_| true);
     let flags: [D3D12_HEAP_FLAGS; 3] = if one_heap {
         [D3D12_HEAP_FLAG_NONE; 3]
     } else {
@@ -562,6 +623,27 @@ fn lay_out(
         };
         crate::hostmem::heap(crate::hostmem::Pool::AliasPool, &heap);
         crate::host::name(&heap, || format!("the alias pool {:#x}+{:#x}, heap {n}", range.0, range.1 - range.0));
+        // The pool's members are the title's render targets and depth buffers. At the
+        // system's default priority this heap (about 0.5 GiB) is the first thing moved to PC
+        // memory when a new heap needs room on a card under 10 GiB, and the wait for the card
+        // then stays near 100 ms a frame: the collapse after 15 to 20 minutes on 8 GB cards
+        // (larpcity #3789 and #4650; VODKA 0.5.3 #210, PR #186 by Pharex38). Kept at HIGH;
+        // `LARP_RESIDENCY_ALIAS_POOL=0`: as before.
+        {
+            use windows::core::Interface;
+            if alias_pool_high()
+                && let Ok(device) = host.device.cast::<ID3D12Device1>()
+                && let Ok(pageable) = heap.cast::<ID3D12Pageable>()
+            {
+                let objects = [Some(pageable)];
+                let priorities = [D3D12_RESIDENCY_PRIORITY_HIGH];
+                // SAFETY: one live heap and one priority for it.
+                let set = unsafe { device.SetResidencyPriority(1, objects.as_ptr(), priorities.as_ptr()) };
+                if let Err(error) = set {
+                    tracing::debug!(%error, "alias pool: the heap's residency priority was not set");
+                }
+            }
+        }
         held += desc.SizeInBytes;
         heaps.push(heap);
     }
@@ -595,7 +677,7 @@ fn lay_out(
     // The textures alone, as `textures` packs them (it leaves the buffers
     // out of the layout, which is the same packing).
     let textures_pack =
-        plan_only.then(|| pack(&ones, &shares, heaps_n, |i| ones[i].desc.Dimension != D3D12_RESOURCE_DIMENSION_BUFFER));
+        plan_only.then(|| pack(&ones, &shares, &allow, heaps_n, |i| ones[i].desc.Dimension != D3D12_RESOURCE_DIMENSION_BUFFER));
     let held_textures: u64 = if let Some((textures, _)) = &textures_pack {
         textures.iter().filter(|t| !t.is_empty()).map(|t| heap_size(&ones, t).0).sum()
     } else if !buffers {
@@ -1216,5 +1298,49 @@ fn at_exit() {
         tracing::warn!("{text}");
     } else {
         tracing::info!("{text}");
+    }
+}
+
+/// Whether the alias pool's heaps are kept at `D3D12_RESIDENCY_PRIORITY_HIGH`
+/// (`LARP_RESIDENCY_ALIAS_POOL`: unset or anything but `0` is on), on every card.
+fn alias_pool_high() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = std::env::var_os("LARP_RESIDENCY_ALIAS_POOL").is_none_or(|v| v.to_str().map(str::trim) != Some("0"));
+        tracing::info!(on, "alias pool: heaps at HIGH residency priority (LARP_RESIDENCY_ALIAS_POOL)");
+        on
+    })
+}
+
+/// Whether two members of the alias pool overlap on the host by no more than the console
+/// bytes they have in common (`LARP_ALIAS_OVERLAP_LIMIT`: unset or anything but `0` is on).
+fn alias_overlap_limit() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = std::env::var_os("LARP_ALIAS_OVERLAP_LIMIT").is_none_or(|v| v.to_str().map(str::trim) != Some("0"));
+        tracing::info!(on, "alias pool: overlaps limited to the bytes in common (LARP_ALIAS_OVERLAP_LIMIT)");
+        on
+    })
+}
+
+/// The most two members of the alias pool with `common` console bytes in common overlap on
+/// the host: those bytes scaled to each one's host size, the smaller of the two.
+fn allowed_overlap(common: u64, bytes_a: u64, size_a: u64, bytes_b: u64, size_b: u64) -> u64 {
+    let scaled = |bytes: u64, size: u64| (common.min(bytes) as u128 * size as u128 / bytes.max(1) as u128) as u64;
+    scaled(bytes_a, size_a).min(scaled(bytes_b, size_b))
+}
+
+#[cfg(test)]
+mod overlap_tests {
+    use super::allowed_overlap;
+
+    #[test]
+    fn allowed_overlap_scales_common_console_bytes_to_host_size() {
+        // 1 MiB shared out of a 4 MiB (host 4 MiB) and 2 MiB (host 3 MiB) member -> min(1 MiB, 1.5 MiB) = 1 MiB.
+        assert_eq!(allowed_overlap(1 << 20, 4 << 20, 4 << 20, 2 << 20, 3 << 20), 1 << 20);
+        // Zero common bytes allows zero host overlap even if pages touch.
+        assert_eq!(allowed_overlap(0, 4 << 20, 4 << 20, 2 << 20, 2 << 20), 0);
+        // Full overlap caps at the smaller member's host size.
+        assert_eq!(allowed_overlap(2 << 20, 4 << 20, 4 << 20, 2 << 20, 2 << 20), 2 << 20);
     }
 }

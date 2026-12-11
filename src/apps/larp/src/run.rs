@@ -155,7 +155,12 @@ pub fn run(
     #[cfg(feature = "diagnostics")]
     diagnostics();
     // Before any hook: it aims the title's instructions at moved arrays, and a detour's copy of some would not follow.
+    // Longest recording task first (harp's `subrender_order`): checked before `subrender` moves the
+    // title's arrays, hooked after.
+    crate::subrender_order::check(image.base());
     crate::subrender::recording_threads(&hash, image.base());
+    // SAFETY: the title's image, mapped; no title code runs yet.
+    unsafe { crate::subrender_order::install(image.base()) };
     bvh_builder(&image, &hash)?;
     crate::hooks::constant_uploads(&hash, image.base());
     crate::hooks::capacities(&hash, image.base());
@@ -169,6 +174,9 @@ pub fn run(
     crate::hooks::reflex(&hash, image.base());
     crate::hooks::global_tables(&hash, image.base());
     crate::hooks::descriptor_tables(&hash, image.base());
+    // From SAS CNF LARP 1.6 (larp-amd 4.6.1): no turn-rate limit on the
+    // camera's motion vectors (`LARP_TURN_LIMIT=1` keeps it); bytes compared first.
+    crate::hooks::turn_limit(&hash, image.base());
     crate::hooks::wcheap_final(&hash, image.base());
     dlss(&hash, &image)?;
     crate::hooks::view_pool_free(&hash, image.base());
@@ -240,6 +248,25 @@ pub fn run(
     larp_hle::runtime::set_title_dll_loader(Box::new(move |file| {
         late.load(file, show).map_err(|e| format!("{e:#}"))
     }));
+    // The display and the PC stay awake while the title runs: with a pad no key or mouse
+    // event arrives, and Windows turned the screen off in cutscenes and long drives (from
+    // VODKA 0.5.4, its #121 and #96). This thread asks and waits for the title below, so the
+    // request lasts as long as the game; `LARP_KEEP_AWAKE=0` leaves Windows' own timers.
+    struct Awake;
+    impl Drop for Awake {
+        fn drop(&mut self) {
+            // SAFETY: a plain call; ES_CONTINUOUS alone takes this thread's request back.
+            unsafe { SetThreadExecutionState(0x8000_0000) };
+        }
+    }
+    unsafe extern "system" {
+        fn SetThreadExecutionState(flags: u32) -> u32;
+    }
+    let _awake = (!std::env::var("LARP_KEEP_AWAKE").is_ok_and(|v| v.trim() == "0")).then(|| {
+        // SAFETY: a plain call: ES_CONTINUOUS | ES_SYSTEM_REQUIRED | ES_DISPLAY_REQUIRED.
+        unsafe { SetThreadExecutionState(0x8000_0000 | 0x1 | 0x2) };
+        Awake
+    });
     // SAFETY: imports are bound; from here on we run title code.
     let main = unsafe { Arc::new(image).spawn_main(dlls, larp_hle::modules::placement::title_thread)? };
     let code = main

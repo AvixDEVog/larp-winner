@@ -62,6 +62,8 @@ struct Arena {
 
 /// GIMZZY: a spare arena is let go after this long unused (from DelusionFix).
 const IDLE_MS: u64 = 5_000;
+/// The most spare arenas kept while they wait out [`IDLE_MS`].
+const MAX_IDLE_ARENAS: usize = 4;
 
 /// A user's arenas.
 pub(crate) struct Staging {
@@ -198,17 +200,27 @@ impl Staging {
         self.arenas[i].as_mut().expect("a named arena is kept")
     }
 
-    /// Takes the spare arenas no upload has used for [`IDLE_MS`]: never the current one, nor one a
-    /// piece waits in or a submission not finished reads. The caller drops them outside its lock.
+    /// Takes the spare arenas no upload has used for [`IDLE_MS`], and those past
+    /// [`MAX_IDLE_ARENAS`] of them whatever their age (a burst of uploads otherwise leaves its
+    /// arenas, 16 MiB each, for the whole of that time; larp #1403, as VODKA 0.3.0 has it):
+    /// never the current one, nor one a piece waits in or a submission not finished reads. The
+    /// caller drops them outside its lock.
     pub(crate) fn trim(&mut self, finished: u64, now: u64) -> Vec<ID3D12Resource> {
         let mut released = Vec::new();
+        let mut idle = 0usize;
         for (i, slot) in self.arenas.iter_mut().enumerate() {
-            let expired = Some(i) != self.current
-                && slot.as_mut().is_some_and(|a| {
-                    a.waiting == 0 && a.sent_in <= finished && now.saturating_sub(*a.idle_since.get_or_insert(now)) >= IDLE_MS
-                });
-            if expired {
+            if Some(i) == self.current {
+                continue;
+            }
+            let Some(a) = slot.as_mut() else { continue };
+            if a.waiting != 0 || a.sent_in > finished {
+                continue;
+            }
+            let expired = now.saturating_sub(*a.idle_since.get_or_insert(now)) >= IDLE_MS;
+            if expired || idle >= MAX_IDLE_ARENAS {
                 released.extend(slot.take().map(|a| a.buffer));
+            } else {
+                idle += 1;
             }
         }
         released

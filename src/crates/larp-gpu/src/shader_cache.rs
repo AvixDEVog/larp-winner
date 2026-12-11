@@ -18,7 +18,7 @@ use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 use larp_pipeline::{Cache, Converter};
-use larp_shader::emit::{HostShader, StaticSampler, UserData};
+use larp_shader::emit::{HostShader, StaticSampler, Strips, UserData};
 use larp_shader::resource::RootIndexedView;
 use larp_shader::{HwStage, RootType};
 
@@ -127,18 +127,108 @@ fn translation(
     interp_report_start();
     vignette_report_start();
     f16_report_start();
-    match CACHE.get() {
+    // The screen effects left out of this program ([`postfx_strips`], from vodka and Darner):
+    // set around the translation itself, so every way to it (a cache miss, the retry of an
+    // entry that does not read back, no cache) on whatever thread asks for it translates with
+    // them; and part of the key of this program's entry alone ([`postfx_key`]).
+    let strips = postfx_strips(container);
+    let translate = |c: &[u8]| larp_shader::emit::with_postfx_strips(strips, || translate(c));
+    let out = match CACHE.get() {
         Some(cache) => cached(
             cache,
             id,
             build(),
             larp_shader::emit::host_uses_wave32(),
             larp_shader::emit::differs_by_diagnostics(container),
-            &larp_shader::emit::rules_for(container),
+            &postfx_key(larp_shader::emit::rules_for(container), strips),
             container,
             translate,
         ),
         None => translate(container),
+    };
+    if strips.any() {
+        stripped(container, id, strips, &out);
+    }
+    out
+}
+
+/// The screen effects left out, read once at the first translation, from the F10 rows
+/// (`depth_of_field`, `dark_edges`, `heat_haze`: `LARP_NO_DEPTH_OF_FIELD`, `LARP_NO_DARK_EDGES`,
+/// `LARP_NO_HEAT_HAZE` = 1) or vodka's names (`LARP_DEPTH_OF_FIELD`, `LARP_DARK_EDGES`,
+/// `LARP_HEAT_HAZE` = 0), and said then when any is. The composite's vignette is not here: GIMZZY's
+/// `LARP_NO_VIGNETTE` (`larp_shader::emit::no_vignette`) does that. The translator reads none of
+/// them, so they are not in `larp_shader::SWITCHES`: only the programs they change get keys of
+/// their own ([`postfx_key`]).
+fn postfx_asked() -> Strips {
+    static ASKED: OnceLock<Strips> = OnceLock::new();
+    *ASKED.get_or_init(|| {
+        let left_out = |no: &str, keep: &str| {
+            std::env::var(no).is_ok_and(|v| v.trim() == "1") || std::env::var(keep).is_ok_and(|v| v.trim() == "0")
+        };
+        let asked = Strips {
+            vignette: false,
+            gradient: left_out("LARP_NO_DARK_EDGES", "LARP_DARK_EDGES"),
+            dof: left_out("LARP_NO_DEPTH_OF_FIELD", "LARP_DEPTH_OF_FIELD"),
+            heat_haze: left_out("LARP_NO_HEAT_HAZE", "LARP_HEAT_HAZE"),
+        };
+        if asked.any() {
+            tracing::info!(
+                depth_of_field = !asked.dof,
+                dark_edges = !asked.gradient,
+                heat_haze = !asked.heat_haze,
+                "screen effects left out (F10 depth_of_field / dark_edges / heat_haze): the programs \
+                 they change are translated without them"
+            );
+        }
+        asked
+    })
+}
+
+/// Which of the screen effects asked to be left out ([`postfx_asked`]) change the program of
+/// `container` (`larp_shader::emit::postfx_strips_for`: only a program of exactly the shape
+/// looked for); none when none is asked, without a look at the container.
+pub(crate) fn postfx_strips(container: &[u8]) -> Strips {
+    let asked = postfx_asked();
+    if !asked.any() {
+        return Strips::default();
+    }
+    larp_shader::emit::postfx_strips_for(container, asked)
+}
+
+/// The key part of a program's rules by hash (`larp_shader::emit::rules_for`), with the screen
+/// effects left out of it: `rules` unchanged when none is, so every other program keeps its
+/// entry, whatever the options; else a digest of its own for each set of them, so a
+/// translation is never served to a run that leaves out other effects.
+fn postfx_key(rules: [u8; 32], strips: Strips) -> [u8; 32] {
+    if !strips.any() {
+        return rules;
+    }
+    let mut hasher = blake3::Hasher::new();
+    hasher.update(&rules);
+    hasher.update(b"postfx strips");
+    hasher.update(&[
+        u8::from(strips.vignette),
+        u8::from(strips.gradient),
+        u8::from(strips.dof),
+        u8::from(strips.heat_haze),
+    ]);
+    *hasher.finalize().as_bytes()
+}
+
+/// Says that a program was given out with screen effects left out: a warning when it does not
+/// translate without them.
+fn stripped(container: &[u8], id: &'static str, strips: Strips, out: &Result<HostShader, String>) {
+    let hash = blake3::hash(container).to_hex();
+    let hash = &hash[..16];
+    match out {
+        Err(e) => tracing::warn!(
+            hash,
+            entry = id,
+            ?strips,
+            error = %e,
+            "screen effects left out: the program does not translate without them"
+        ),
+        Ok(_) => tracing::debug!(hash, entry = id, ?strips, "screen effects left out of this program"),
     }
 }
 

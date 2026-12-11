@@ -96,6 +96,13 @@ not left in.
 
 ## 5. Open issues
 
+- From the 1.6.0 work, not done: mimalloc as the allocator and the Agility SDK 1.621 with shader
+  model 6.10 replacement shaders (GIMZZY 4.5.2 has both; each needs a download), VODKA's live
+  switch of button pictures between pad and keys (needs its `larp-formats` movie code), its
+  compute-queue, lock-free and one-list submit work (measured there on a 6-core CPU at 720p; this
+  PC is limited by the card at 1440p).
+- The dashboard test `shown_it_is_made_from_the_counters_and_hidden_it_lets_go` fails when run
+  with the other tests and passes alone (a counter another test leaves set); since 1.5.2.
 - **Controls** (partly done in exe `893B8013`: keyboard driving and the tap latch; open: flight keys, lean on bikes, a play test). The keyboard is mapped as a gamepad (`bindings.ini`): at the wheel the gas is the
   left mouse button and W only pushes the stick; the mouse is read by polling the pointer; after
   any controller press the keyboard stays off for the session. LarpCity v1.3.0 has a PC layout
