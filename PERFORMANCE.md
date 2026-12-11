@@ -175,6 +175,9 @@ The merged exe ran with `LARP_F16_NATIVE=1` (GIMZZY 4.5.2's package has it on).
 | `20261210-210930-v160-vodka2` | `B69674C3` (1.6.0, with VODKA's parts) | valid | 49.2 | 19.33 | 34.14 | 29.3 |
 | `20261210-214153-v161-compile` | `0500A37F` (1.6.0, mimalloc, SDK 1.621, live icons) | valid | 50.4 | 18.90 | 32.67 | 30.6 |
 | `20261210-215405-v161-lap` | `0500A37F` (1.6.0, mimalloc, SDK 1.621, live icons) | valid | 49.2 | 19.55 | 33.02 | 30.3 |
+| `20261210-221407-v162-name` | `579E8752` (1.6.0, own name) | polluted (1 respawn; first frame 8.3 s) | 46.4 | 20.05 | 34.79 | 28.7 |
+| `20261210-222551-v162-noreshade` | `579E8752` (1.6.0, own name), `LARP_RESHADE=0` | valid | 46.5 | 21.10 | 34.51 | 29.0 |
+| `20261210-223356-v162-reshade2` | `95C28234` (1.6.0), ReShade 6.8.0 loaded, no effect on, its menu opened by hand partway | valid by the respawn rule, hand on the keyboard | 44.9 | 21.80 | 37.69 | 26.5 |
 
 - The first 45 s of the lap (the dense stretch): 39.1 fps for 1.5.2; 44.4 and 41.6 for the merge;
   43.5 and 45.3 for 1.6.0.
@@ -191,6 +194,11 @@ The merged exe ran with `LARP_F16_NATIVE=1` (GIMZZY 4.5.2's package has it on).
   two starts after the new compile (0.8 s for 1.5.2), on the loading screen. The two starts after
   those had no frame over 1.3 s.
 - The first start compiled every shader again: 22 minutes.
+
+The three `v162` laps are 3 to 4 fps under the two `v161` laps. The code between them changes text
+only (names, comments) and adds the ReShade loader, which does nothing with `LARP_RESHADE=0`; the
+difference is not explained and was not repeated. Treat 46 to 50 as the spread of this lap that
+evening. ReShade's own cost is not settled by one lap with a hand on the keyboard.
 
 ### Sharper distance: what a larger render size costs (10 Dec 2026, exe B69674C3)
 
@@ -280,7 +288,9 @@ Rules for reporting:
 
 ## Needs manual play testing right now
 
-- Exe `0500A37F`: do the button pictures change when you go from the pad to the keyboard and
+- ReShade in `bin\reshade`: effects on, with frame generation, with HDR; whether its menu and the
+  F10 menu get along; frame rate with and without it over a few laps.
+- Exe `89BF5527`: do the button pictures change when you go from the pad to the keyboard and
   back, in prompts already on screen and in the menus; do they ever change by themselves.
 - Exe `0500A37F` (1.6.0), with a DualSense or DualShock 4, over USB and over Bluetooth: do the
   sticks and buttons work at all; trigger effects (weapons, the vehicle notch); rumble; the light

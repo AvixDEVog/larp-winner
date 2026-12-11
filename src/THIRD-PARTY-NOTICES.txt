@@ -1,4 +1,4 @@
-Third-party components (not covered by GIMZZY's copyright; each keeps its own license)
+Third-party components (not covered by this program's copyright; each keeps its own license)
 
 In the source:
 - D3D12 Memory Allocator: crates/larp-gpu/d3d12ma/LICENSE.txt and NOTICES.txt

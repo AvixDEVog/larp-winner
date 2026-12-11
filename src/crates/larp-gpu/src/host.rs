@@ -560,14 +560,14 @@ fn sweep() {
     }
     crate::pipeline::save_lists_soon();
     crate::shadow::let_go_idle();
-    // GIMZZY: idle upload arenas go back (from DelusionFix).
+    // Idle upload arenas go back (from DelusionFix).
     let done = finished();
     crate::shadow::trim_uploads(done, now);
     crate::heapfeed::trim_uploads(done, now);
     memory_each_minute(now);
 }
 
-/// GIMZZY: the memory in use, once a minute in the log: what a report of a crash after a long
+/// The memory in use, once a minute in the log: what a report of a crash after a long
 /// session needs. Three cheap queries; nothing is walked.
 fn memory_each_minute(now: u64) {
     static LAST: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
@@ -1668,6 +1668,8 @@ pub(crate) fn host() -> Option<&'static Host> {
 }
 
 fn create() -> windows::core::Result<Host> {
+    // ReShade, where the player has put it in bin\reshade: before any factory or device.
+    crate::reshade::start();
     // Before the device: vkd3d-proton reads its options when it is made.
     crate::pipeline::prepare_host();
     // And PIX's capture libraries hook its making.
@@ -9381,7 +9383,7 @@ impl Host {
             sweep();
             SWEPT.store(now_ms(), Ordering::Relaxed);
         } else if now_ms() > SWEPT.load(Ordering::Relaxed) + SWEEP_SETTLE_MS {
-            // GIMZZY: no settle (it waited for every flight, a hitch every few seconds): what the
+            // No settle (it waited for every flight, a hitch every few seconds): what the
             // sweep lets go is retired (`retire`), and dropped only when the submissions in the air
             // have finished, so it is safe with flights still running.
             sweep();
@@ -13474,9 +13476,9 @@ impl Meter {
         }
         if self.caption.is_none() {
             // The window's own text, read without a message.
-            // GIMZZY: our own window text, not the title's.
+            // Our own window text, not the title's.
             let _ = hwnd;
-            self.caption = Some("Americas | GimzzyLarp".encode_utf16().collect());
+            self.caption = Some("Americas | LARP Winner".encode_utf16().collect());
         }
         let Some(caption) = &self.caption else { return };
         let text = format!(" | larp {fps:.0} fps {ms:.1} ms/frame {draws:.0} draws/frame");
@@ -14676,7 +14678,7 @@ extern "system" fn window_proc(
 /// a window of any size, so neither the copy into them nor frame
 /// generation (made for the picture's size) is told anything.
 pub fn alt_enter(hwnd: *mut std::ffi::c_void, message: u32, wparam: usize, lparam: isize) -> bool {
-    // GIMZZY: F2 frees the mouse pointer and shows it over the picture; F2 again leaves it to the window.
+    // F2 frees the mouse pointer and shows it over the picture; F2 again leaves it to the window.
     if hwnd as usize == SHOWN_IN.load(Ordering::Acquire) {
         const VK_F2: usize = 0x71;
         if message == WM_KEYDOWN && wparam == VK_F2 {
@@ -14690,7 +14692,7 @@ pub fn alt_enter(hwnd: *mut std::ffi::c_void, message: u32, wparam: usize, lpara
             return true;
         }
     }
-    // GIMZZY: the menu's fullscreen setting, handed to the window's own thread.
+    // The menu's fullscreen setting, handed to the window's own thread.
     if message == fullscreen_message() && hwnd as usize == SHOWN_IN.load(Ordering::Acquire) {
         let is = WINDOWED.lock().unwrap_or_else(|e| e.into_inner()).as_ref().is_some_and(|w| w.hwnd == hwnd as usize);
         if is != (wparam != 0) {
@@ -14743,10 +14745,10 @@ pub fn alt_enter(hwnd: *mut std::ffi::c_void, message: u32, wparam: usize, lpara
     true
 }
 
-// GIMZZY: the mouse pointer, freed with F2.
+// The mouse pointer, freed with F2.
 static FREE_CURSOR: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
-/// GIMZZY: F2 has freed the mouse pointer: the title is to get nothing from the mouse.
+/// F2 has freed the mouse pointer: the title is to get nothing from the mouse.
 pub fn cursor_free() -> bool {
     FREE_CURSOR.load(Ordering::Acquire)
 }
@@ -14784,7 +14786,7 @@ unsafe extern "system" {
     fn DwmSetWindowAttribute(hwnd: isize, attribute: u32, value: *const std::ffi::c_void, size: u32) -> i32;
 }
 
-/// GIMZZY: the window's title bar black with white text (Windows 11; older systems ignore it).
+/// The window's title bar black with white text (Windows 11; older systems ignore it).
 fn caption_colours(hwnd: isize) {
     const DWMWA_USE_IMMERSIVE_DARK_MODE: u32 = 20;
     const DWMWA_BORDER_COLOR: u32 = 34;
@@ -14803,13 +14805,13 @@ fn caption_colours(hwnd: isize) {
     }
 }
 
-// GIMZZY: fullscreen from the settings menu.
+// Fullscreen from the settings menu.
 static FULLSCREEN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 fn fullscreen_message() -> u32 {
     static MESSAGE: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
     // SAFETY: registers a message name; the same number for the whole session.
-    *MESSAGE.get_or_init(|| unsafe { RegisterWindowMessageW(w!("larp.gimzzy.fullscreen")) })
+    *MESSAGE.get_or_init(|| unsafe { RegisterWindowMessageW(w!("larp.winner.fullscreen")) })
 }
 
 /// Asks for the picture's window to cover its monitor, or not. Before there
@@ -14868,7 +14870,7 @@ fn switch_borderless(hwnd: HWND) {
             tracing::debug!("Alt+Enter: the window is back as it was");
             return;
         }
-        // GIMZZY: a maximized or minimized window is put to its normal place first, or the monitor-sized
+        // A maximized or minimized window is put to its normal place first, or the monitor-sized
         // window it becomes is the wrong size and the frame comes back wrong.
         if IsZoomed(hwnd).as_bool() || IsIconic(hwnd).as_bool() {
             let _ = ShowWindow(hwnd, SW_RESTORE);
@@ -14950,7 +14952,7 @@ fn make_window(width: u32, height: u32) -> windows::core::Result<HWND> {
         CreateWindowExW(
             WINDOW_EX_STYLE(0),
             CLASS,
-            w!("Americas | GimzzyLarp"),
+            w!("Americas | LARP Winner"),
             WS_OVERLAPPEDWINDOW | WS_VISIBLE,
             CW_USEDEFAULT,
             CW_USEDEFAULT,

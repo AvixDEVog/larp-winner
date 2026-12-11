@@ -1,4 +1,4 @@
-# GIMZZY launch check: finds why the game exits at once (exit code -1073740791 / 0x887A0004 and friends)
+# Launch check: finds why the game exits at once (exit code -1073740791 / 0x887A0004 and friends)
 # and fixes what it safely can. Asks before it changes anything.
 $ErrorActionPreference = 'Stop'
 $here = Split-Path -Parent $PSScriptRoot
@@ -12,7 +12,7 @@ function Info([string]$text) { Say ' .. ' $text DarkGray }
 function Ask([string]$q) { (Read-Host "  $q [y/N]") -match '^(y|yes)$' }
 
 Write-Host ''
-Write-Host '  GIMZZY launch check' -ForegroundColor Cyan
+Write-Host '  LARP Winner launch check' -ForegroundColor Cyan
 Write-Host '  -------------------' -ForegroundColor DarkGray
 
 # 1. Windows

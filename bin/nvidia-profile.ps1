@@ -1,4 +1,4 @@
-﻿# GIMZZY - SPDX-License-Identifier: GPL-3.0-or-later
+﻿# SPDX-License-Identifier: GPL-3.0-or-later
 # Sets the NVIDIA driver setting 0x001abc0f = 0x40000000 for larp.exe through the driver's own
 # library (nvapi64.dll), in a profile "cnf". If larp.exe is already in another profile, the setting is
 # changed there and the old value is kept in nvidia-profile-backup.txt.

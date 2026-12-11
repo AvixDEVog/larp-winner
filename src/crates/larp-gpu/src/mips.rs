@@ -230,7 +230,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 use std::sync::{Arc, Mutex};
 
-/// GIMZZY: the F10 menu's cap on kept mip textures, in megabytes (0: none).
+/// The F10 menu's cap on kept mip textures, in megabytes (0: none).
 static KEPT_MIPS_MB: AtomicU64 = AtomicU64::new(0);
 
 pub fn set_kept_mips_cap(mb: u64) {
@@ -1796,7 +1796,7 @@ impl Store {
             return;
         }
         self.looked = frame;
-        // GIMZZY: an optional cap on what is kept (LARP_KEPT_MIPS_MB; unset or 0: none, the card's
+        // An optional cap on what is kept (LARP_KEPT_MIPS_MB; unset or 0: none, the card's
         // budget decides). A default cap of 1 GB threw out ground textures that had room to stay.
         let cap = kept_mips_cap();
         while self.kept_bytes > cap {

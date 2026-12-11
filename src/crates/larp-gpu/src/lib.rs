@@ -20,6 +20,7 @@ pub mod memory_saver;
 mod framelimit;
 pub mod mfg_unlock;
 pub mod mfg_unlocker;
+pub mod reshade;
 pub mod framewaits;
 #[cfg(feature = "aftermath")]
 mod aftermath;

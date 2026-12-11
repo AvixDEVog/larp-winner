@@ -1,4 +1,4 @@
-# GIMZZY larp V4
+# LARP Winner (larp)
 
 A modified build of **larp**, itself a modified version of
 [VIctory](https://github.com/Marvisak/VIctory): a Rust compatibility layer that

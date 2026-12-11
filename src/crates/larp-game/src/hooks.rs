@@ -1121,7 +1121,7 @@ pub struct Hooks {
     /// BLAKE3 of the original executable, hex.
     pub blake3: &'static str,
     pub pieces: Option<Pieces>,
-    /// GIMZZY: weather and season fixes (sov87/larp-weather-fix).
+    /// Weather and season fixes (sov87/larp-weather-fix).
     pub weather: Option<Weather>,
     pub streamed: Option<StreamedChunks>,
     pub stream_pager: Option<StreamPager>,

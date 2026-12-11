@@ -1,4 +1,4 @@
-// Ported from Darner (GPL-3.0); GIMZZY - modified build, 2026-12-05
+// Ported from Darner (GPL-3.0); modified build, 2026-12-05 and later (COPYRIGHT-WINNER.txt)
 // LARP Winner: this file as VODKA 0.5.4 has it (skuza, GPL-3.0-or-later; the live icon classes), 2026-12-10
 //! Hands the redrawn icon movie to the title.
 //!

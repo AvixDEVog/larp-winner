@@ -1,4 +1,4 @@
-// GIMZZY - modified build, 2026-12-05. SPDX-License-Identifier: GPL-3.0-or-later
+// Modified build, 2026-12-05 and later (COPYRIGHT-WINNER.txt). SPDX-License-Identifier: GPL-3.0-or-later
 //! One tracing setup for every binary.
 //!
 //! Filter with `LARP_LOG` (falls back to `RUST_LOG`), e.g.

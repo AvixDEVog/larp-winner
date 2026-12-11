@@ -227,7 +227,7 @@ pub fn set_captured(hwnd: *mut std::ffi::c_void, on: bool) {
     use windows_sys::Win32::Foundation::{POINT, RECT};
     use windows_sys::Win32::Graphics::Gdi::ClientToScreen;
     use windows_sys::Win32::UI::WindowsAndMessaging::{ClipCursor, GetClientRect};
-    // GIMZZY: F2 frees the pointer; no capture or clip while it is free.
+    // F2 frees the pointer; no capture or clip while it is free.
     let on = on && !larp_gpu::cursor_free();
     // LARP_MOUSE_CAPTURE=0: the mouse is never captured, hidden or held in the window.
     static NEVER: std::sync::OnceLock<bool> = std::sync::OnceLock::new();

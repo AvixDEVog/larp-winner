@@ -1,4 +1,4 @@
-// Ported from Darner (GPL-3.0); GIMZZY - modified build, 2026-12-05
+// Ported from Darner (GPL-3.0); modified build, 2026-12-05 and later (COPYRIGHT-WINNER.txt)
 //! Glyph outlines from the host's fonts, for the key caps' labels. It reads
 //! outlines through GDI and draws nothing.
 

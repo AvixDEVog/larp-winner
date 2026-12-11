@@ -115,7 +115,7 @@ fn now_status() -> String {
         // LARP Winner: the place first and short (the menu's line cut the path off), the
         // source after it.
         Some(Start::Missing(_)) => {
-            "Not installed. Put MFGUnlocker.dll in bin\\mfg (make the folder), restart. From GIMZZY's bin\\mfg or github.com/dashdogy/MFG-Unlocker."
+            "Not installed. Put MFGUnlocker.dll in bin\\mfg (make the folder), restart. From github.com/dashdogy/MFG-Unlocker."
                 .to_owned()
         }
         Some(Start::Loaded(dll)) if !crate::streamline::active() => format!(

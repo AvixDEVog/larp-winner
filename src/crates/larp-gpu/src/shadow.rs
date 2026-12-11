@@ -788,7 +788,7 @@ fn pooled(n: usize) -> Vec<u8> {
 /// Returns a snapshot buffer to the pool: at most 8 kept, the largest, and
 /// of those the largest one and the next ones up to `KEPT` bytes in all.
 fn give_back(v: Vec<u8>) {
-    const KEPT: usize = 192 << 20; // GIMZZY: was 512 MB
+    const KEPT: usize = 192 << 20; // Was 512 MB
     let mut pool = POOL.lock().unwrap_or_else(|e| e.into_inner());
     pool.push(v);
     pool.sort_by_key(|v| std::cmp::Reverse(v.capacity()));
@@ -4003,7 +4003,7 @@ impl OwnedSend {
     }
 }
 
-/// GIMZZY: lets go of the idle upload arenas of buffer objects (once a second, `host::sweep`).
+/// Lets go of the idle upload arenas of buffer objects (once a second, `host::sweep`).
 pub(crate) fn trim_uploads(finished: u64, now: u64) {
     let released = match OWNED_SENDS.try_lock() {
         Ok(mut sends) => sends.staging.trim(finished, now),

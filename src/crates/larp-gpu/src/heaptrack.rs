@@ -297,7 +297,7 @@ fn freed(at: *mut u8, size: usize) {
 /// The release build's allocator: mimalloc, counted when the switch is on.
 pub(crate) struct Tracked;
 
-/// What the counted allocator hands the work to: mimalloc (as GIMZZY 4.5.2 and VODKA), whose
+/// What the counted allocator hands the work to: mimalloc (as VODKA has it), whose
 /// per-thread heaps keep the translation workers and recording threads from queueing on the
 /// system heap's locks. The title's default heap (`XMemAllocDefault`) comes from here too.
 static MI: mimalloc::MiMalloc = mimalloc::MiMalloc;

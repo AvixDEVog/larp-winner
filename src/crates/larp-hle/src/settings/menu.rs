@@ -60,9 +60,9 @@ pub(super) struct Menu {
     swallow: bool,
     /// A line for the next panel (a refused change).
     note: Option<String>,
-    /// GIMZZY: the Keybinds tab is taking a key for this action.
+    /// The Keybinds tab is taking a key for this action.
     capture: Option<Capture>,
-    /// GIMZZY: the cursor is on the header's Restart button; true once it was pressed and waits
+    /// The cursor is on the header's Restart button; true once it was pressed and waits
     /// for the second press.
     restart: Option<bool>,
 }
@@ -559,7 +559,7 @@ fn show(s: &State) {
         _ => " Restart now ",
     };
     let button_width = button.len() as u16;
-    let title = format!("GIMZZY {}", larp_gpu::overlay::RELEASE_VERSION);
+    let title = format!("LARP Winner {}", larp_gpu::overlay::RELEASE_VERSION);
     let button_at = 17u16.max(2 + title.chars().count() as u16);
     let button_tone = if s.menu.restart.is_some() { Tone::Rgb([255, 255, 255]) } else { Tone::Text };
     rows.push(row(

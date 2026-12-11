@@ -198,16 +198,16 @@ pub(super) fn default_text() -> String {
                 tail.push_str(&format!(" {var} wins over it."));
             }
             out.push_str(&format!("; {tail}\n"));
-            let value = GIMZZY.iter().find(|g| g.0 == s.key).map_or("default", |g| g.1);
+            let value = STARTING.iter().find(|g| g.0 == s.key).map_or("default", |g| g.1);
             out.push_str(&format!("{} = {value}\n", s.key));
         }
     }
     out
 }
 
-/// GIMZZY's own F10 choices: what a new settings.ini starts with. A file
+/// The F10 choices a new settings.ini starts with. A file
 /// that exists is left as it is.
-const GIMZZY: &[(&str, &str)] = &[
+const STARTING: &[(&str, &str)] = &[
     ("frame_rate", "60"),
     ("frame_generation", "2x"),
     ("reflex", "on"),

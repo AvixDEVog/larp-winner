@@ -1,4 +1,4 @@
-// GIMZZY - modified build, 2026-12-05
+// Modified build, 2026-12-05 and later (COPYRIGHT-WINNER.txt)
 //! The layer's settings for the title (`larp_game::settings`): the
 //! settings file beside the saves, the values it gives put into the
 //! title's settings blocks at the title's own points, and the menu over
@@ -251,7 +251,7 @@ fn env(s: &Setting) -> Option<(String, f64)> {
     }
 }
 
-/// GIMZZY: set once the file was read: the menu's later changes wait for the next start.
+/// Set once the file was read: the menu's later changes wait for the next start.
 static SWITCHES_SET: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// Gives the layer the value of one of its own options that takes effect
@@ -763,7 +763,7 @@ pub unsafe fn applying(block: *mut u8) {
         if first {
             own.push(format!("{}={}", o.def.key, o.number(was)));
         }
-        // GIMZZY (DelusionFix's switch): the title's own TAA off while DLSS or FSR upscales, unless
+        // DelusionFix's switch: the title's own TAA off while DLSS or FSR upscales, unless
         // the player set it.
         // larp-winner: `graphics = performance` or `low` counts from the title's own value, so the
         // value kept at the first look is the base (a later look reads what was written here).
@@ -1004,7 +1004,7 @@ fn thread() -> String {
 static RT_MODE: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(2);
 static GFX_ULTRA: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
-/// GIMZZY `graphics = ultra` (options.ini, `LARP_GRAPHICS=ultra`): every one of the title's quality
+/// `graphics = ultra` (options.ini, `LARP_GRAPHICS=ultra`): every one of the title's quality
 /// settings that has an ultra level, and its ray-traced switches, is held at its highest, whatever the
 /// file or the menu says. Costs frame rate; upscaler, frame rate and resolution are left alone.
 fn ultra(def: &Setting) -> Option<f64> {
@@ -1114,7 +1114,7 @@ mod lower_tests {
 /// run (players' report; LA2..SB2, 2026-12-05); Medium (SB4) and High (SB3) did not.
 fn floor(key: &str, written: Option<f64>, title: f64) -> Option<f64> {
     const RT_SUN_SHADOWS_MIN: f64 = 1.0;
-    // GIMZZY ray tracing (F10, `ray_tracing`, LARP_RAY_TRACING): reduced turns the title's ray-traced
+    // Ray tracing (F10, `ray_tracing`, LARP_RAY_TRACING): reduced turns the title's ray-traced
     // shadows off, off turns every one of its ray-traced switches off.
     match RT_MODE.load(std::sync::atomic::Ordering::Relaxed) {
         0 if key.starts_with("rt_") => return Some(0.0),

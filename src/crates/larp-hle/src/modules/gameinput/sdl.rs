@@ -155,7 +155,7 @@ api! {
     send_gamepad_effect: c"SDL_SendGamepadEffect" => unsafe extern "C" fn(Gamepad, *const c_void, c_int) -> bool,
 }
 
-/// GIMZZY: DualSense extras, `LARP_DS_LIGHTBAR=RRGGBB` sets the
+/// DualSense extras, `LARP_DS_LIGHTBAR=RRGGBB` sets the
 /// lightbar at the connect; the title's own effects follow it ([`Pads::effects`]).
 fn dualsense_extras(api: &Api, gamepad: Gamepad, name: &str) {
     if !name.to_ascii_lowercase().contains("dualsense") {

@@ -1,4 +1,4 @@
-// GIMZZY - modified build, 2026-12-05. SPDX-License-Identifier: GPL-3.0-or-later
+// Modified build, 2026-12-05 and later (COPYRIGHT-WINNER.txt). SPDX-License-Identifier: GPL-3.0-or-later
 //! Everything specific to the title: its container formats, build
 //! identities, and the hooks we place in its code (located by per-build
 //! offsets or byte-pattern signatures).

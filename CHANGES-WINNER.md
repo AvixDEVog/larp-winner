@@ -182,5 +182,12 @@ Added the same evening (exe 0500A37F):
 - `Cargo.toml`, `Cargo.lock`, `crates/larp-gpu/Cargo.toml`, `crates/larp-gpu/src/heaptrack.rs`: mimalloc 0.1.52.
 - `apps/larp/src/agility.rs`: SDK version 621; `bin/D3D12/*.dll` 1.621; `bin/shader-replace/6_10/` (six files).
 
-Switches added: `LARP_PROMPTS`, `LARP_DS_SDL`, `LARP_DS_TRIGGER_STRENGTH`, `LARP_DS_TOUCHPAD`,
+Added late the same evening (exe 89BF5527):
+
+- 64 source files: the build's own name in the window title, menu, panels and log; comments
+  reworded; per-file notice lines point to COPYRIGHT-WINNER.txt (the list is there).
+- `crates/larp-gpu/src/reshade.rs` (new), `lib.rs`, `host.rs` (one call before the device): ReShade
+  from `bin\reshade`.
+
+Switches added: `LARP_RESHADE`, `LARP_RESHADE_DLL`, `LARP_PROMPTS`, `LARP_DS_SDL`, `LARP_DS_TRIGGER_STRENGTH`, `LARP_DS_TOUCHPAD`,
 `LARP_RESIDENCY_ALIAS_POOL`, `LARP_ALIAS_OVERLAP_LIMIT`, `LARP_COMPILE_MEMORY_GUARD`, `LARP_KEEP_AWAKE`.

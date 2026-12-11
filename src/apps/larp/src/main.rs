@@ -1,4 +1,4 @@
-// GIMZZY - modified build, 2026-12-05. SPDX-License-Identifier: GPL-3.0-or-later
+// Modified build, 2026-12-05 and later (COPYRIGHT-WINNER.txt). SPDX-License-Identifier: GPL-3.0-or-later
 //! `larp`: the command-line front end.
 //!
 //! Every command reads the user's own files and writes only to stdout or to
@@ -166,11 +166,11 @@ fn main() -> Result<()> {
         version = env!("CARGO_PKG_VERSION"),
         args = ?std::env::args().skip(1).collect::<Vec<_>>(),
         switches = ?std::env::vars().filter(|(k, _)| k.starts_with("LARP_")).collect::<Vec<_>>(),
-        "start: GIMZZY build"
+        "start: LARP Winner build"
     );
-    // larp-winner: a modified version says that it is one (COPYRIGHT-GIMZZY.txt); the GIMZZY
-    // lines here, in the window title and in the menu stay as they are.
-    tracing::info!("larp-winner 1.6.0 (10 Dec 2026): a modified version of the GIMZZY build, see CHANGES-WINNER.md");
+    // A modified version says that it is one; whose work it is built on is in the notices
+    // shipped beside the program.
+    tracing::info!("larp-winner 1.6.0 (10 Dec 2026): a modified build of larp; authors and changes in CREDITS.txt and CHANGES-WINNER.md");
     larp_tracy::thread_name("larp-main");
     larp_tracy::wait_for_profiler();
     let cli = Cli::parse();

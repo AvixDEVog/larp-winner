@@ -1,4 +1,4 @@
-larp, GIMZZY build, for GTA VI, Xbox Series files.
+LARP Winner (larp), for GTA VI, Xbox Series files.
 
 1. configure.cmd     once: asks for the game's folder (the one with game_scarlett_master.exe).
                      Then asks where the shader cache goes. Run it again to change either.

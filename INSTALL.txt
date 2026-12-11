@@ -25,12 +25,22 @@ INSTALL THE BUILD
   compile screen. Later starts load them.
   F10 in game opens the settings, F9 the performance dashboard (press again for its rendering view, again for its small view, again to hide). play-safe.cmd starts with every larp-winner switch off.
 
+RESHADE (OPTIONAL)
+  ReShade (reshade.me) is someone else's program and is not in this package. To use it:
+  1. Make the folder bin\reshade in this package.
+  2. Put ReShade64.dll in it (ReShade's setup file opens as an archive, for instance with 7-Zip).
+     Effect files go in bin\reshade\reshade-shaders.
+  3. Start the game. The start window says "reshade loaded"; Home opens ReShade's menu.
+  Do not install it with ReShade's setup into bin (no dxgi.dll beside larp.exe is needed).
+  To start without it: LARP_RESHADE=0 in bin\extra-env.txt, or take the file out.
+  It costs frame rate even with no effect on; see PERFORMANCE.md.
+
 FRAME GENERATION 3X AND UP, OR ON RTX 20/30 CARDS (MFG UNLOCKER)
-  GIMZZY's package carries someone else's mod, MFG Unlocker (github.com/dashdogy/MFG-Unlocker).
-  This package does not, so without this step frame generation is DLSS 2x on RTX 40, and FSR 2x
+  MFG Unlocker is someone else's mod (github.com/dashdogy/MFG-Unlocker). This package does not
+  carry it, so without this step frame generation is DLSS 2x on RTX 40, and FSR 2x
   on RTX 20 and 30:
   1. Make the folder bin\mfg in this package.
-  2. Copy MFGUnlocker.dll into it, from your GIMZZY folder's bin\mfg or from the mod's releases.
+  2. Copy MFGUnlocker.dll into it, from the mod's releases.
   3. Start the game. The start window says "MFG Unlocker: found". In F10 set Frame generator
      to dlss, then Frame generation to 3x or more.
   RTX 50 cards do not need it. Whether it works on a given card is the mod's matter; it was

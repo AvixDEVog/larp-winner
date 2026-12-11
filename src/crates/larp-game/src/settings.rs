@@ -1,4 +1,4 @@
-// GIMZZY - modified build, 2026-12-05
+// Modified build, 2026-12-05 and later (COPYRIGHT-WINNER.txt)
 //! The title's graphics settings the layer offers the player (the
 //! settings file and the menu over the game, `larp_hle::settings`):
 //! where each lies in the title's settings block, its type, the values
@@ -50,27 +50,27 @@ pub enum Target {
     FrameGeneration,
     /// What generates them (`larp_gpu::dlssfg`): 1 DLSS, 2 FSR.
     FrameGenerator,
-    /// GIMZZY: the title's ray-traced shadows and lighting: 0 off, 1 reduced (shadows off), 2 full.
+    /// The title's ray-traced shadows and lighting: 0 off, 1 reduced (shadows off), 2 full.
     RayTracing,
-    /// GIMZZY: every quality setting of the title at its highest: 0 default, 1 ultra.
+    /// Every quality setting of the title at its highest: 0 default, 1 ultra.
     Graphics,
-    /// GIMZZY: borderless fullscreen window.
+    /// Borderless fullscreen window.
     Fullscreen,
-    /// GIMZZY: DLSS multi frame generation unlock on RTX 40.
+    /// DLSS multi frame generation unlock on RTX 40.
     MfgUnlock,
-    /// GIMZZY: load bin/mfg/MFGUnlocker.dll.
+    /// Load bin/mfg/MFGUnlocker.dll.
     MfgUnlocker,
-    /// GIMZZY: lone bright or dark pixels cleaned from the picture (`larp_gpu::planes`): 0 off, 1 on.
+    /// Lone bright or dark pixels cleaned from the picture (`larp_gpu::planes`): 0 off, 1 on.
     Speckle,
     /// The panels' background (0) or colour (1).
     Theme(u8),
     /// Most megabytes of old textures kept on the card (0: no cap).
     TextureCache,
-    /// GIMZZY: release unused system memory sooner: 0 auto, 1 off, 2 on.
+    /// Release unused system memory sooner: 0 auto, 1 off, 2 on.
     MemorySaver,
-    /// GIMZZY: the driving camera's re-centring: 0 title's own, 1 auto, 2 off.
+    /// The driving camera's re-centring: 0 title's own, 1 auto, 2 off.
     VehicleCamera,
-    /// GIMZZY: a `LARP_*` switch set for this run from the file (read at start): the variable, and
+    /// A `LARP_*` switch set for this run from the file (read at start): the variable, and
     /// what each choice (by its number) sets it to.
     Switch(&'static str, &'static [&'static str], &'static str),
     /// The levels below the title's choice every streamed texture is asked
@@ -186,13 +186,13 @@ pub enum When {
 /// The page of the menu and the section of the file.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Page {
-    /// GIMZZY: keyboard, controller and driving options.
+    /// Keyboard, controller and driving options.
     Controls,
-    /// GIMZZY: switches that are off unless turned on here; read at the next start.
+    /// Switches that are off unless turned on here; read at the next start.
     Extras,
-    /// GIMZZY: odds and ends.
+    /// Odds and ends.
     Misc,
-    /// GIMZZY: the keys of bindings.ini; no settings of its own.
+    /// The keys of bindings.ini; no settings of its own.
     Keybinds,
     /// Fields whose effect was read in the title's code, and the layer's
     /// own option.
@@ -716,7 +716,7 @@ pub const SETTINGS: &[Setting] = &[
         label: "Menu color",
         about: "Colour of the tabs, bars and values in the F10 menu and the compiling screen, and of the section names and bars on the F9 dashboard.",
         target: Target::Theme(1),
-        // LARP Winner: ice is its own colour, the one not picked; magenta is GIMZZY's.
+        // LARP Winner: ice is its own colour, the one not picked; magenta is the older one.
         choices: &[c("ice", 0.0), c("magenta", 8.0), c("blue", 1.0), c("cyan", 2.0), c("green", 3.0), c("red", 4.0), c("orange", 5.0), c("purple", 6.0), c("white", 7.0)],
         when: When::Now,
         env: None,

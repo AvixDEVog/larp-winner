@@ -27,7 +27,7 @@
 /// The switch set of the best four-lap flight (F17), less its preference
 /// (`BORDERLESS`, `NO_VIGNETTE`), tooling (`DRIVE_*`, `MOUSE_CAPTURE`) and
 /// report-only switches. Names without the `LARP_` prefix.
-// GIMZZY: BULK_CORES and the record side's core reserve are opt-in (on a 13900KF they
+// BULK_CORES and the record side's core reserve are opt-in (on a 13900KF they
 // bound the render thread to cores 6-15 and the job pools to 0-5). HEAP_AHEAD is on as in 3.0.0 (fewer stutters; DILIH
 // measured memory growing 100-120 MB a minute with it).
 const DEFAULTS: &[(&str, &str)] = &[
@@ -68,7 +68,7 @@ const DEFAULTS: &[(&str, &str)] = &[
     ("RANGE_PATCH", "1"),
     ("ROWS_KEEP", "1"),
     ("JOIN_WAKE", "1"),
-    // GIMZZY 3.1: only the priority half of the record side (DILIH 55b60ca); no cores are reserved.
+    // Only the priority half of the record side (DILIH 55b60ca); no cores are reserved.
     ("RECORD_SIDE", "1"),
     ("RECORD_SIDE_PARTS", "priority"),
     // DILIH 1.2.3's other winners (55b60ca, 1fcb30a). DENORMALS=flush is already the default here, and

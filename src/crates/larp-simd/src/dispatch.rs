@@ -1,4 +1,4 @@
-// GIMZZY - modified build, 2026-12-05
+// Modified build, 2026-12-05 and later (COPYRIGHT-WINNER.txt)
 //! Which kernels run: the processor's answer and the switches, read once.
 //!
 //! `LARP_SIMD` picks the mode: `auto` (the default) and `avx2` use the

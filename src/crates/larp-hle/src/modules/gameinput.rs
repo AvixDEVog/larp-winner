@@ -355,7 +355,7 @@ fn with_keys(pad: PadState, keys: &PadState) -> PadState {
 
 /// The performance panel's key, F9 (`larp_gpu::overlay::perf`). LARP
 /// Winner: each press steps its dashboard: all of it, its small view,
-/// hidden (GIMZZY's own panel instead with `LARP_PERF_CLASSIC=1`). The
+/// hidden (the classic panel instead with `LARP_PERF_CLASSIC=1`). The
 /// title is not given the key.
 fn perf_key(mut keys: Vec<KeyState>) -> Vec<KeyState> {
     const F9: u8 = 0x78;

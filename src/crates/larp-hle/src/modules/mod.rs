@@ -1,4 +1,4 @@
-// GIMZZY - modified build, 2026-12-05. SPDX-License-Identifier: GPL-3.0-or-later
+// Modified build, 2026-12-05 and later (COPYRIGHT-WINNER.txt). SPDX-License-Identifier: GPL-3.0-or-later
 //! Implementations, one module per area of the console API.
 //!
 //! Adding an API: write an `extern "system"` function named exactly like

@@ -1067,7 +1067,7 @@ pub(crate) mod host;
 mod roots;
 mod make;
 
-/// GIMZZY: the driver's version, for what a full warm was made with.
+/// The driver's version, for what a full warm was made with.
 pub(crate) fn driver_version(umd: u64) {
     make::warm::DRIVER.store(umd, std::sync::atomic::Ordering::Relaxed);
 }

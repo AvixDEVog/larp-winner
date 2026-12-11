@@ -89,7 +89,7 @@ impl Cache {
                 Err(e) => return Err(e.into()),
             }
         };
-        // On disk before the name is given (as GIMZZY 4.5.2).
+        // On disk before the name is given.
         let written = file.write_all(&output).and_then(|()| file.sync_data());
         drop(file);
         let published = written.and_then(|()| std::fs::rename(&tmp, &path));

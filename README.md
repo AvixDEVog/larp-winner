@@ -1,8 +1,8 @@
 # larp-winner
 
 My own fork of larp, tuned against stutter, pop-in and black or blocky shadows. Current version:
-**1.5.0**. It is a modified version of the GIMZZY build (V4.0.4), which is the base it started
-from: same launcher, same keys (F9 performance, F10 settings), same saves and settings folder.
+**1.5.0**. It started from the GIMZZY build of larp (V4.0.4) and has been developed on its own
+since: same launcher, same keys (F9 performance, F10 settings), same saves and settings folder.
 
 **No game files are in this package.** You need your own copy of the game's Xbox Series files.
 
@@ -18,8 +18,8 @@ from: same launcher, same keys (F9 performance, F10 settings), same saves and se
 The first start compiles every shader pipeline. That takes long, once; leave it at the compile
 screen. Later starts load them.
 
-Needs Windows 10/11 x64 and an NVIDIA card with a current driver, as the GIMZZY build does.
-`README.txt` is GIMZZY's own guide (options, keys, troubleshooting) and still applies.
+Needs Windows 10/11 x64 and an NVIDIA card with a current driver.
+`README.txt` is the guide to options, keys and troubleshooting.
 
 ## New in 1.5.0
 
@@ -55,7 +55,7 @@ The first start after updating compiles the shaders again, once. `CHANGELOG.md` 
 
 ## How good is it
 
-Against the base build (GIMZZY V4.0.4), measured on the one build PC (RTX 5080, DLSS performance):
+Against the base build (V4.0.4), measured on the one build PC (RTX 5080, DLSS performance):
 
 - 1.5.0 in a play session of 9 December (11 minutes, 2560x1440 output, reduced ray tracing, frame
   generation 2x): about 42 game frames a second (35 to 61), the card 97 % busy, two freezes (0.2 s
@@ -106,7 +106,7 @@ code review and unit tests only. Nothing here was run on AMD or Intel cards.
 
 ## Windows Defender
 
-On the build PC, Defender's machine-learning detection flagged `larp.exe`, the original GIMZZY one
+On the build PC, Defender's machine-learning detection flagged `larp.exe`, the base build's
 and rebuilt ones alike. If that worries you, build it yourself: the full source is in `src\`.
 
 ## Building from source
@@ -131,6 +131,6 @@ https://github.com/AvixWinner/open-all-interiors
 ## Licence and credits
 
 GNU General Public License, version 3 or later (`LICENSE.txt`). larp belongs to its authors and
-contributors; the GIMZZY build to GIMZZY, whose attribution is kept in the window title, the F10
-menu, the log and `COPYRIGHT-GIMZZY.txt`; `CREDITS.txt` names the others. `COPYRIGHT-WINNER.txt`
+contributors; the build this started from to its author (`COPYRIGHT-GIMZZY.txt`); `CREDITS.txt`
+names everyone whose work is in it. `COPYRIGHT-WINNER.txt`
 covers this version's changes. Third-party files in `bin\` are under `THIRD-PARTY-NOTICES.txt`.

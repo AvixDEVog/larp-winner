@@ -1,4 +1,4 @@
-// GIMZZY - modified build, 2026-12-05
+// Modified build, 2026-12-05 and later (COPYRIGHT-WINNER.txt)
 // The entries of `by_hash::CODE`: data only, read by the code there (which says what
 // an entry means); not part of the translator's identity (`crate::sources`): each
 // program's cache key takes what applies to it (`crate::emit::rules_for`).

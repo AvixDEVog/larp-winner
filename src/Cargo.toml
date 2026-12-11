@@ -1,4 +1,4 @@
-# GIMZZY - modified build, 2026-12-05
+# Modified build, 2026-12-05 and later (COPYRIGHT-WINNER.txt)
 [workspace]
 resolver = "3"
 members = ["crates/*", "apps/*"]
@@ -44,8 +44,8 @@ walkdir = "2.5.1"
 # Opus decoding for the console's audio decoder (BSD-3-Clause, pure Rust).
 opus-pure = "0.2.4"
 # The release build's global allocator (MIT; Microsoft's mimalloc, built from C source with the
-# host compiler, no malloc override). Only Rust's allocator goes through it (as GIMZZY 4.5.2 and
-# VODKA have it).
+# host compiler, no malloc override). Only Rust's allocator goes through it (as VODKA
+# has it).
 mimalloc = { version = "0.1.52", default-features = false }
 
 [workspace.lints.rust]

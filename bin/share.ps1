@@ -1,4 +1,4 @@
-# GIMZZY: settings and keys as one file to share (export-settings.cmd / import-settings.cmd).
+# Settings and keys as one file to share (export-settings.cmd / import-settings.cmd).
 # The format is the one CNF's larp writes ([larp-settings], [settings], [bindings]).
 param([switch]$Import, [string]$File, [string]$DataDir, [string]$BindingsFile)
 $ErrorActionPreference = 'Stop'

@@ -1,5 +1,5 @@
 # Extra LARP_* switches, one per line (NAME=value). Applied after the defaults.
-# larp-winner's own set. Take a line out (or put # before it) to get the GIMZZY build's behaviour
+# larp-winner's own set. Take a line out (or put # before it) to get the base build's behaviour
 # for that part; CHANGES-WINNER.md says what each does and how it was checked.
 
 # Stutter: a draw whose shader pipeline is still being made is left out for that frame instead of
@@ -31,6 +31,6 @@ LARP_SAMPLER_ORDER=1
 # compiles some pipelines again (about a minute on the build PC); taking the line out goes back to
 # the old cache. Run in one short session only.
 #LARP_ANISOTROPY=16
-# From GIMZZY 4.5.2's package: a shorter 16-bit float conversion in translated shaders, the same bits for every input.
+# A shorter 16-bit float conversion in translated shaders, the same bits for every input.
 # Changing it makes the next start compile every shader again.
 LARP_F16_NATIVE=1

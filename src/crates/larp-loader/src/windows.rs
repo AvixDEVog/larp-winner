@@ -1,4 +1,4 @@
-// GIMZZY - modified build, 2026-12-05. SPDX-License-Identifier: GPL-3.0-or-later
+// Modified build, 2026-12-05 and later (COPYRIGHT-WINNER.txt). SPDX-License-Identifier: GPL-3.0-or-later
 //! Loading a prepared image as a real Windows module and binding it.
 
 use std::collections::HashSet;

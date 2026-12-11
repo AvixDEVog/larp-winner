@@ -6,8 +6,8 @@ below says how far the evidence goes: **played** (seen in real sessions on the b
 
 ## Unreleased (branch `dev`)
 
-Exe `0500A37F`, names itself 1.6.0 (`B69674C3` was the same before the four additions at the end
-of this entry). From the owner's requests of 10 Dec 2026: take the good
+Exe `89BF5527`, names itself 1.6.0 (`B69674C3` and `0500A37F` were the same before the additions
+at the end of this entry). From the owner's requests of 10 Dec 2026: take the good
 parts of GIMZZY 4.5.2 and of VODKA 0.5.4 (by skuza). Both were read as source and brought in part
 by part (a three-way merge for GIMZZY's, by hand for VODKA's); no file of ours was replaced
 blindly. `CHANGES-WINNER.md` has the files and what was left out.
@@ -105,6 +105,28 @@ with DLSS performance: 1280x720 inside, stretched to a 3840x2160 screen by the d
 with this code: the screen's own 3840x2160 (1920x1088 inside, 2.25 times the pixels) flies the lap
 at 41.0 fps against 47.7 to 49.2 (PERFORMANCE.md). No code change makes 720p inside as sharp or as
 steady in the distance; the choice is in the start menu (resolution) and F10 (upscaler mode).
+
+Added late the same evening on the owner's word (exe `89BF5527`):
+
+- **The program carries its own name.** Window title "Americas | LARP Winner"; the F10 menu, the
+  performance panel and the background picker say "LARP Winner 1.6.0"; the log starts "LARP Winner
+  build". Comments in the source that marked single changes with the name of the build this
+  started from are reworded (140 lines in 64 files, no behaviour change). The 32 files' line
+  "... - modified build, 2026-12-05" now reads "Modified build, 2026-12-05 and later
+  (COPYRIGHT-WINNER.txt)", and that file lists them and says what the line means.
+  `COPYRIGHT-GIMZZY.txt` and the credits are unchanged in substance: the licence requires them.
+  Not renamed: the data folder `%APPDATA%\GimzzyLarp` (saves, settings, logs).
+- **ReShade as an optional add-on** (`crates/larp-gpu/src/reshade.rs`, new). `ReShade64.dll` in
+  `bin\reshade` is loaded by the program itself before the device is made; no `dxgi.dll` beside
+  `larp.exe`. Its settings, log, presets and `reshade-shaders` stay in that folder; a new
+  `ReShade.ini` starts with the effect folders set. `LARP_RESHADE=0` starts without it. ReShade is
+  crosire's and is not in this package (INSTALL.txt). Checked: **seen by the owner** (its menu opens
+  in the game, ReShade 6.8.0), and its log shows the device, queue and swap chain hooked. One lap
+  with it loaded and its menu opened partway: 44.9 fps against 46.5 without (PERFORMANCE.md).
+  **Not checked: any effect switched on, frame generation with it, HDR.**
+- One start crashed about 80 s in, inside the game (exit 0xC0000094), in the run where ReShade's
+  load had failed with Windows error 1114 (before the fix above). Cause not found; not seen in the
+  three starts after it.
 
 The entries below are exe `50FA0927`, 1.5.2.
 

@@ -60,7 +60,7 @@ struct Arena {
     idle_since: Option<u64>,
 }
 
-/// GIMZZY: a spare arena is let go after this long unused (from DelusionFix).
+/// A spare arena is let go after this long unused (from DelusionFix).
 const IDLE_MS: u64 = 5_000;
 /// The most spare arenas kept while they wait out [`IDLE_MS`].
 const MAX_IDLE_ARENAS: usize = 4;

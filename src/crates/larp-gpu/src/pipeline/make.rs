@@ -148,7 +148,7 @@ impl Pending {
         if self.made.get().is_some() {
             return;
         }
-        // GIMZZY (from CNF): the breakable-glass alpha prepass crashes AMD's shader compiler
+        // From CNF: the breakable-glass alpha prepass crashes AMD's shader compiler
         // (RX 9060 XT / 9070 XT); not made there unless LARP_AMD_GLASS_PREPASS=1.
         if crate::vendor::vendor() == crate::vendor::AMD
             && self.shaders.iter().any(|s| s.hash.eq_ignore_ascii_case("cad3ecfdcdcf2a7d"))
@@ -450,7 +450,7 @@ pub(crate) fn ready(p: &Arc<Pending>) -> Option<&HostPipeline> {
 fn skips_while_made(p: &Pending, cull: bool) -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
     let on = *ON.get_or_init(|| {
-        // GIMZZY: off unless asked (`=1`): skipped draws show as flicker while a cold cache compiles.
+        // Off unless asked (`=1`): skipped draws show as flicker while a cold cache compiles.
         let on = std::env::var("LARP_COMPILE_ASYNC").is_ok_and(|v| v.trim() == "1");
         tracing::info!(on, "pipelines: a draw whose pipeline is not made yet is skipped while the workers make it (LARP_COMPILE_ASYNC)");
         on
@@ -1729,7 +1729,7 @@ mod memory_guard_tests {
 /// 83,579 listed pipelines anew in 253 s.
 fn worker_count() -> usize {
     let logical = std::thread::available_parallelism().map_or(4, |n| n.get());
-    // GIMZZY: `LARP_PIPELINE_THREADS=<n>` asks for another count (2 to the logical processors).
+    // `LARP_PIPELINE_THREADS=<n>` asks for another count (2 to the logical processors).
     let asked = std::env::var("LARP_PIPELINE_THREADS").ok().and_then(|v| v.trim().parse::<usize>().ok());
     let workers = asked.map_or((logical * 3 / 4).clamp(2, 24), |n| n.clamp(2, logical.max(2)));
     tracing::info!(workers, "host pipeline workers: started");

@@ -1,4 +1,4 @@
-// GIMZZY - modified build, 2026-12-05
+// Modified build, 2026-12-05 and later (COPYRIGHT-WINNER.txt)
 //! Float kernels of the DSP convolution, eight lanes at a time.
 //!
 //! The convolution (`larp-hle`'s `dsp::convolve`) keeps spectra as

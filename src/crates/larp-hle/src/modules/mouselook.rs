@@ -1,4 +1,4 @@
-// Ported from Darner (GPL-3.0); GIMZZY - modified build, 2026-12-05
+// Ported from Darner (GPL-3.0); modified build, 2026-12-05 and later (COPYRIGHT-WINNER.txt)
 //! Mouse and keyboard play (`LARP_KEYBOARD=1`): 1:1 mouse camera aiming and
 //! mouse buttons on top of the keyboard's stand-in gamepad.
 //!

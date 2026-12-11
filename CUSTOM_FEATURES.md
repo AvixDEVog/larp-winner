@@ -1,6 +1,6 @@
 # LARP Winner: custom features and where they live
 
-This is the list of what LARP Winner adds to or changes in the GIMZZY V4.0.4 source it started from.
+This is the list of what LARP Winner adds to or changes in the V4.0.4 source it started from.
 **Everything here is to be preserved.** When code from anywhere else is brought in, check it against
 the "Changed files" table first.
 
@@ -8,7 +8,7 @@ Paths are relative to `src\`. `CHANGES-WINNER.md` has how each was checked.
 
 ## How to see the exact difference
 
-The working source repository's first commit is GIMZZY V4.0.4 as shipped. There,
+The working source repository's first commit is the V4.0.4 base as shipped. There,
 `git diff --ignore-cr-at-eol <first commit>` shows every LARP Winner change and nothing else.
 
 ## Features
@@ -48,8 +48,8 @@ The working source repository's first commit is GIMZZY V4.0.4 as shipped. There,
 | **Version line** in the log | in the exe | `apps/larp/src/main.rs` |
 
 - **Performance dashboard on F9** (whole, small view, hidden; no other key: F11 is not taken;
-  `LARP_DASHBOARD=1` or `LARP_PERF_OVERLAY=1` shows it from the start; `LARP_PERF_CLASSIC=1`: GIMZZY's
-  own panel on F9, and the dashboard at the top right only with `LARP_DASHBOARD=1`).
+  `LARP_DASHBOARD=1` or `LARP_PERF_OVERLAY=1` shows it from the start; `LARP_PERF_CLASSIC=1`: the classic
+  panel on F9, and the dashboard at the top right only with `LARP_DASHBOARD=1`).
   Files: `crates/larp-gpu/src/overlay/dash.rs` (new), the shared sampler in `overlay/perf.rs`, the
   fourth overlay place in `overlay.rs`, the key in `crates/larp-hle/src/modules/gameinput.rs`, and
   small hand-offs of counters in `cardbusy.rs`, `host.rs` (`host_if_made`, `memory_counters`,
@@ -68,11 +68,11 @@ The working source repository's first commit is GIMZZY V4.0.4 as shipped. There,
   (`dlssfg.rs` `hudless_drawn`); the upscaler's history reset after a break (`dlss.rs`
   `history_is_old`); frame generation's highest rate (`dlssfg.rs` `MOST_GENERATED`).
 - **See-through panels** (F10, Settings, Panel opacity: solid / 85% / 70% / 55% / 40% / 25%; 70% unless
-  picked; `LARP_PANEL_BLEND=0` keeps every panel solid and copied as GIMZZY has it). Files:
+  picked; `LARP_PANEL_BLEND=0` keeps every panel solid and copied as before). Files:
   `crates/larp-gpu/src/overlay.rs` (the see-through picture beside the solid one, the darker edge
   around text, the texture and its draw in `mod copy`), `crates/larp-gpu/src/planes.rs` (the `panel`
   pixel shader entry and `record_panel`, on the existing planes pass), `crates/larp-game/src/settings.rs`
-  (`menu_opacity`). The colour unless picked is LARP Winner's ice blue; GIMZZY's magenta is a choice.
+  (`menu_opacity`). The colour unless picked is LARP Winner's ice blue; the older magenta is a choice.
 
 ### Processor-side fixes
 
@@ -92,9 +92,14 @@ The working source repository's first commit is GIMZZY V4.0.4 as shipped. There,
 | **Trigger strength**; light bar `game`; our light bar rule kept (a colour at rest, the game's colours over it) | `LARP_DS_TRIGGER_STRENGTH`, `LARP_DS_LIGHTBAR` | `gameinput/playstation.rs`, `crates/larp-game/src/settings.rs` |
 | **Button pictures follow the device used last** (VODKA 0.5.4's live icons), by our moved-pad rule; the manual choice (`key_icons`) is removed | `LARP_PROMPTS=keys\|playstation\|xbox` holds one look | `crates/larp-formats/src/abc.rs`, `gfx.rs`, `crates/larp-game/src/prompts.rs`, `prompts/hook.rs`, `crates/larp-hle/src/modules/gameinput.rs`, `apps/larp/src/run.rs` |
 
-### Taken from GIMZZY 4.5.2 and VODKA 0.5.4 (1.6.0)
+### ReShade add-on and own name (1.6.0)
 
-The base moved under us once, on the owner's request: GIMZZY 4.5.2's code was merged three-way
+- **ReShade loaded from `bin\reshade`** before the device, off with `LARP_RESHADE=0`: `crates/larp-gpu/src/reshade.rs`, its call at the top of `host.rs` `create()`.
+- **Own name** in the window title (`host.rs`), F10 menu (`settings/menu.rs`), panels (`overlay/perf.rs`, `overlay/dash.rs`), `overlay.rs` `RELEASE_VERSION`, the log (`apps/larp/src/main.rs`).
+
+### Taken from the 4.5.2 base build and VODKA 0.5.4 (1.6.0)
+
+The base moved under us once, on the owner's request: the 4.5.2 base build's code was merged three-way
 (154 files) and parts of VODKA 0.5.4 were brought in by hand. `CHANGELOG.md` and
 `CHANGES-WINNER.md` (After 1.5.2) list what and where. Ours added on top of those parts:
 `LARP_COMPILE_MEMORY_GUARD` (VODKA's wait without its cap on the worker count),

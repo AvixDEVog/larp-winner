@@ -1,4 +1,4 @@
-// GIMZZY - modified build, 2026-12-05. SPDX-License-Identifier: GPL-3.0-or-later
+// Modified build, 2026-12-05 and later (COPYRIGHT-WINNER.txt). SPDX-License-Identifier: GPL-3.0-or-later
 //! The title's life cycle. A console title is never told it is closing:
 //! quitting it or launching a new game first suspends it (its suspend
 //! routines run, and it has a second to save) and then ends the process.
@@ -314,7 +314,7 @@ pub fn wait_for_previous() {
     }
 }
 
-/// GIMZZY: F10 > Misc > Restart now. The launcher (`bin\launch.ps1`) starts the game again
+/// F10 > Misc > Restart now. The launcher (`bin\launch.ps1`) starts the game again
 /// when it ends with this code.
 pub(crate) const RESTART_CODE: u32 = 199;
 

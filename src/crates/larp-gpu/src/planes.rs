@@ -206,7 +206,7 @@ pub fn exposure_ev() -> f32 {
     f32::from_bits(EXPOSURE_EV.load(Ordering::Relaxed))
 }
 
-/// GIMZZY: the speckle filter, from the F10 menu.
+/// The speckle filter, from the F10 menu.
 static SPECKLE: AtomicBool = AtomicBool::new(false);
 
 /// Turns the speckle filter (lone bright or dark pixels cleaned) on or off.

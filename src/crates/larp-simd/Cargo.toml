@@ -1,4 +1,4 @@
-# GIMZZY - modified build, 2026-12-05
+# Modified build, 2026-12-05 and later (COPYRIGHT-WINNER.txt)
 [package]
 name = "larp-simd"
 description = "Shared SIMD kernels with runtime dispatch: byte comparison, audio arithmetic."

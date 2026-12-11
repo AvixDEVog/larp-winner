@@ -1,4 +1,4 @@
-// Ported from Darner (GPL-3.0); GIMZZY - modified build, 2026-12-05
+// Ported from Darner (GPL-3.0); modified build, 2026-12-05 and later (COPYRIGHT-WINNER.txt)
 //! PlayStation prompts in place of the title's Xbox button pictures, drawn
 //! here from lines and arcs into the shapes each icon already has (the hook
 //! can redraw an icon's shapes, not add any).

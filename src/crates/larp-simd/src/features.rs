@@ -1,4 +1,4 @@
-// GIMZZY - modified build, 2026-12-05
+// Modified build, 2026-12-05 and later (COPYRIGHT-WINNER.txt)
 //! What the processor and the system support, asked once.
 //!
 //! Each extension is asked on its own: AVX2 does not imply FMA, BMI1/2,

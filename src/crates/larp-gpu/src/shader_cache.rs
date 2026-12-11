@@ -155,7 +155,7 @@ fn translation(
 /// The screen effects left out, read once at the first translation, from the F10 rows
 /// (`depth_of_field`, `dark_edges`, `heat_haze`: `LARP_NO_DEPTH_OF_FIELD`, `LARP_NO_DARK_EDGES`,
 /// `LARP_NO_HEAT_HAZE` = 1) or vodka's names (`LARP_DEPTH_OF_FIELD`, `LARP_DARK_EDGES`,
-/// `LARP_HEAT_HAZE` = 0), and said then when any is. The composite's vignette is not here: GIMZZY's
+/// `LARP_HEAT_HAZE` = 0), and said then when any is. The composite's vignette is not here:
 /// `LARP_NO_VIGNETTE` (`larp_shader::emit::no_vignette`) does that. The translator reads none of
 /// them, so they are not in `larp_shader::SWITCHES`: only the programs they change get keys of
 /// their own ([`postfx_key`]).

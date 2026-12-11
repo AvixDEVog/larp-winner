@@ -1,4 +1,4 @@
-// GIMZZY: taken from github.com/sov87/larp-weather-fix (commit 4a675df, GPL-3.0-or-later), replacing
+// Taken from github.com/sov87/larp-weather-fix (commit 4a675df, GPL-3.0-or-later), replacing
 // the "classic" weather fix of 3.0. Changed here: off when LARP_WEATHER_FIX is unset (the package's
 // defaults set it), and nothing is placed unless all eleven sites match.
 //! Dynamic weather progression and seasonal schedule fixes, installed before

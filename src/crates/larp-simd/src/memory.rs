@@ -1,4 +1,4 @@
-// GIMZZY - modified build, 2026-12-05
+// Modified build, 2026-12-05 and later (COPYRIGHT-WINNER.txt)
 //! Byte comparison of owned buffers.
 //!
 //! [`ByteKernels::common_prefix`] and [`ByteKernels::differing_prefix`] are

@@ -1,4 +1,4 @@
-// GIMZZY - modified build, 2026-12-05
+// Modified build, 2026-12-05 and later (COPYRIGHT-WINNER.txt)
 //! Shared SIMD kernels, each beside the scalar code it must agree with.
 //!
 //! larp already required AVX2 (the title's own code uses it), and the

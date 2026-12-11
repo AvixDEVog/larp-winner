@@ -3,7 +3,7 @@
 //! [`super::perf::toggle`]): all of it, then its small view ([`small`]: the
 //! rate, the 1% low, the card's busy share and its memory), then hidden.
 //! Shown from the start with `LARP_DASHBOARD=1` or `LARP_PERF_OVERLAY=1`.
-//! It shares GIMZZY's performance panel's sampler of frame times
+//! It shares the classic performance panel's sampler of frame times
 //! ([`super::perf`]); with `LARP_PERF_CLASSIC=1` that panel has F9 and the
 //! corner as before, and the dashboard has no key: it shows in the top
 //! right corner ([`super::show_at_right`]) only where `LARP_DASHBOARD=1`
@@ -563,7 +563,7 @@ pub(super) fn refresh(now: Instant, times: &VecDeque<f32>, minute: &VecDeque<f32
     if view != View::Rendering {
         render::hidden();
     }
-    // Where GIMZZY's panel has F9 and its corner, the dashboard is at the right.
+    // Where the classic panel has F9 and its corner, the dashboard is at the right.
     if super::perf::classic() { super::show_at_right(made) } else { super::show_in_corner(made) }
     BUILD_US.store(began.elapsed().as_micros().min(u128::from(u32::MAX)) as u32, Relaxed);
 }
@@ -806,7 +806,7 @@ fn small(f: &Figures) -> Panel {
 /// The dashboard of `f`.
 fn panel(f: &Figures) -> Panel {
     let none = || "-".to_string();
-    // What the key that brought it does next; beside GIMZZY's panel no key
+    // What the key that brought it does next; beside the classic panel no key
     // brought it.
     let mut title = vec![span(0, "LARP WINNER", Tone::Heading), span(12, "performance", Tone::Dim)];
     if !super::perf::classic() {
@@ -1052,7 +1052,7 @@ fn panel(f: &Figures) -> Panel {
     rows.push(Row { band: Band::Rule, spans: Vec::new() });
     let [build, draw] = f.cost_us.map(|us| f64::from(us) / 1e3);
     rows.push(line("this panel costs", format!("{:.2} ms, twice a second", build + draw), Tone::Dim));
-    rows.push(line("LARP Winner", "based on GIMZZY V4", Tone::Dim));
+    rows.push(line("LARP Winner", crate::overlay::RELEASE_VERSION, Tone::Dim));
     Panel { columns: COLUMNS, rows }
 }
 
@@ -1529,7 +1529,7 @@ mod tests {
         perf::toggle();
         perf::toggle();
         assert!(!shows(Place::Corner) && state().is_none() && !perf::sampling());
-        // With GIMZZY's panel on F9 (LARP_PERF_CLASSIC=1): the dashboard
+        // With the classic panel on F9 (LARP_PERF_CLASSIC=1): the dashboard
         // at the right where the environment shows it (no key does), the
         // panel beside it, and no key named in its title.
         perf::set_classic(true);

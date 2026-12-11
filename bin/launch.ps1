@@ -11,7 +11,7 @@ $ErrorActionPreference = 'Stop'
 $bin = $PSScriptRoot
 $here = Split-Path -Parent $bin
 
-# GIMZZY: where the shader cache goes. Asked before it is first built, and kept in
+# Where the shader cache goes. Asked before it is first built, and kept in
 # %APPDATA%\GimzzyLarp\cache-dir.txt; change-cache.cmd asks again.
 $pick = Join-Path $env:APPDATA 'GimzzyLarp\cache-dir.txt'
 $local = Join-Path $here 'cache'
@@ -95,7 +95,7 @@ if ($Safe) { Remove-Item -LiteralPath (Join-Path $PSScriptRoot 'dxgi.dll') -Forc
 if ($Safe) { $env:LARP_DEFAULTS = 'off'; Write-Host 'SAFE START: every default switch and extra-env.txt are off' }
 elseif (Test-Path $extraEnv) { foreach ($ln in Get-Content $extraEnv) { if ($ln -match '^\s*(LARP_\w+)\s*=\s*(.*?)\s*$') { Set-Item -Path "env:$($Matches[1])" -Value $Matches[2] } } }
 $env:LARP_CACHE_DIR = $cache
-# GIMZZY: saves, settings and logs live in %APPDATA%\GimzzyLarp. A data folder from an earlier
+# Saves, settings and logs live in %APPDATA%\GimzzyLarp. A data folder from an earlier
 # version beside this script's folder is copied there the first time, and left where it is.
 $home_ = Join-Path $env:APPDATA 'GimzzyLarp'
 $env:LARP_DATA_DIR = Join-Path $home_ 'data'
@@ -108,7 +108,7 @@ if (-not (Test-Path $env:LARP_DATA_DIR) -and (Test-Path $oldData)) {
     Rename-Item -LiteralPath $copy -NewName 'data'
     Write-Host "saves: copied from $oldData to $($env:LARP_DATA_DIR)"
 }
-# GIMZZY: the frame cap is set in the F10 menu. A settings.ini from before gets options.ini's value once.
+# The frame cap is set in the F10 menu. A settings.ini from before gets options.ini's value once.
 $settings = Join-Path $env:LARP_DATA_DIR '7952987A\settings.ini'
 if (Test-Path $settings) {
     $text = [IO.File]::ReadAllText($settings)
@@ -123,7 +123,7 @@ if ($opt['keyboard'] -eq 'on') { $env:LARP_MNK_BINDINGS = Join-Path $bin 'bindin
 if ($opt['shader_wait'] -eq 'skip') { $env:LARP_PIPELINE_WAIT = '0' }
 if ($opt['ray_tracing'] -in 'reduced', 'off') { $env:LARP_RAY_TRACING = $opt['ray_tracing'] }
 if ($opt['graphics'] -eq 'ultra') { $env:LARP_GRAPHICS = 'ultra' }
-# No size given: use the one saved in the F10 menu (as GIMZZY 4.5).
+# No size given: use the one saved in the F10 menu.
 if (-not $Resolution -and (Test-Path -LiteralPath $settings)) {
     $mode = Select-String -LiteralPath $settings -Pattern '^\s*resolution\s*=\s*(\d{3,5}x\d{3,5})\s*(?:[;#].*)?$' | Select-Object -Last 1
     if ($mode) { $Resolution = $mode.Matches[0].Groups[1].Value }
@@ -144,7 +144,7 @@ $mfg = @((Join-Path $bin 'mfg\MFGUnlocker.dll'), (Join-Path $here 'mfg\MFGUnlock
 if (-not $mfg) {
     Write-Host "MFG Unlocker: not installed (optional; someone else's mod, not in this package)."
     Write-Host "  It gives DLSS frame generation on RTX 20/30 cards and 3x and up on RTX 40. To add it, copy"
-    Write-Host "  MFGUnlocker.dll from your GIMZZY folder's bin\mfg (or github.com/dashdogy/MFG-Unlocker) to:"
+    Write-Host "  MFGUnlocker.dll from github.com/dashdogy/MFG-Unlocker to:"
     Write-Host "  $(Join-Path $bin 'mfg\MFGUnlocker.dll')"
 } else {
     Write-Host "MFG Unlocker: found ($mfg). In F10 set Frame generator to dlss, then Frame generation to 3x or more."

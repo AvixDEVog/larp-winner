@@ -298,7 +298,7 @@ pub fn ask_generator(which: Option<u32>) {
     );
 }
 
-/// GIMZZY: what to look for when DLSS frame generation is not offered: Streamline's folder, and
+/// What to look for when DLSS frame generation is not offered: Streamline's folder, and
 /// for RTX 20 and 30 cards MFG Unlocker's DLL (neither is checked by the generation itself).
 fn missing_files_hint() -> String {
     let mut hint = String::new();
@@ -1804,7 +1804,7 @@ fn streamline_frame(
     constants.fov = view.fov;
     constants.aspect = view.aspect;
     constants.depth_inverted = u8::from(inputs.depth_inverted);
-    // GIMZZY: ghosting guesses, switchable without a rebuild (LARP_SLFG_CAMERA, _DILATED, _JITTERED = 0 or 1).
+    // Ghosting guesses, switchable without a rebuild (LARP_SLFG_CAMERA, _DILATED, _JITTERED = 0 or 1).
     let flag = |name: &str, default: u8| std::env::var(name).ok().and_then(|v| v.trim().parse::<u8>().ok()).map_or(default, |v| v.min(1));
     constants.camera_motion_included = flag("LARP_SLFG_CAMERA", 1);
     constants.motion_vectors_3d = 0;
@@ -1899,7 +1899,7 @@ fn streamline_frame(
     // status is said at once, the rest every ten seconds or so. As Darner
     // does: on, asked for 2 or more, yet showing one frame a present for
     // SL_STUCK_AFTER presents in a row, it is switched off (on again at the
-    // next frame). GIMZZY: after SL_STUCK_TRIES quick tries it is still tried,
+    // next frame). After SL_STUCK_TRIES quick tries it is still tried,
     // only less often: menus and loading screens use the quick ones up.
     if let Some((status, presented, most)) = crate::streamline::dlssg_state() {
         // The panel's shown rate (F9) counts the frames Streamline added to the last present.

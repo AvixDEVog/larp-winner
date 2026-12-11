@@ -1,6 +1,7 @@
 ﻿larp is free software under the GNU General Public License v3.0 (LICENSE.txt).
-The complete source of bin\larp.exe is in the gimzzy-larp-src folder.
-This is a modified build by GIMZZY, 2026-12-05.
+The complete source of bin\larp.exe is in the src folder.
+LARP Winner started from the GIMZZY build of larp of 2026-12-05 (V4.0.4, COPYRIGHT-GIMZZY.txt)
+and has been changed since (COPYRIGHT-WINNER.txt, CHANGES-WINNER.md).
 
 Frame generation through NVIDIA Streamline includes code from Darner (GPL-3.0);
 see CREDITS-FRAMEGEN.txt in the source.
@@ -10,7 +11,7 @@ NVIDIA, AMD, Microsoft and SDL files in bin\ are under their own licenses, not t
   lock and the v_interp_p2_f16 fix (themselves from larp's community pull requests; its authors are
   credited in the source files' comments).
 
-GIMZZY V4 builds on the work of others, all GPL-3.0-or-later:
+The build it started from stands on the work of others, all GPL-3.0-or-later:
 - VIctory (Marvisak/VIctory): the compatibility layer itself.
 - larp and its community fork, CNF (Oryx89/cnf), Nerr's larp-dilih and the larp issue
   tracker's contributors: the base code and several fixes.

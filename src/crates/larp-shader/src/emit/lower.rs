@@ -12820,7 +12820,7 @@ impl<'a> Lower<'a> {
         self.half_into(inst, reg, x, false)
     }
 
-    /// GIMZZY (Darner's fix, VIctory e29391f): `x` as the low half of VGPR
+    /// Darner's fix, VIctory e29391f: `x` as the low half of VGPR
     /// `reg`, or its high half (`high`, op_sel bit 3), the other half kept.
     /// Without the high half the V / edge-fade alpha of a packed f16
     /// interpolant was never written: smoke, fire and vortices drew as

@@ -1,20 +1,38 @@
-larp-winner
+larp-winner (LARP Winner)
 
-larp-winner is a modified version of the GIMZZY build of larp (GIMZZY V4.0.4). It says so in its
-log ("larp-winner <version> ... a modified version of the GIMZZY build"), in README.md and here. GIMZZY's
-attribution in the window title, the F10 menu, the log and COPYRIGHT-GIMZZY.txt is kept as it is.
+LARP Winner is a modified version of larp. It was started from the GIMZZY build of larp (V4.0.4,
+5 December 2026) and later took parts of that build's 4.5.2 source and of VODKA 0.5.4; CREDITS.txt
+names every source. From 1.6.0 its window title, F10 menu and log carry its own name.
 
-Modifications of 7-8 December 2026 (listed in CHANGES-WINNER.md) are licensed under the GNU General
-Public License, version 3 or (at your option) any later version: the same licence as larp and as
-the GIMZZY build (LICENSE.txt). Copyright in larp stays with its authors and contributors, in the
-GIMZZY modifications with GIMZZY (COPYRIGHT-GIMZZY.txt, CREDITS.txt).
+Modifications from 7 December 2026 on (listed in CHANGES-WINNER.md and CHANGELOG.md) are licensed
+under the GNU General Public License, version 3 or (at your option) any later version: the same
+licence as larp and as the build it started from (LICENSE.txt). Copyright in larp stays with its
+authors and contributors, in the GIMZZY modifications with GIMZZY (COPYRIGHT-GIMZZY.txt, kept
+unchanged, and CREDITS.txt).
 
-The source this binary was built from is in src\ of this package (the whole workspace; build with
-"cargo build --release -p larp", toolchain in src\rust-toolchain.toml).
+Notices in the source. These 32 files carried the line "GIMZZY - modified build, 2026-12-05". It now
+reads "Modified build, 2026-12-05 and later (COPYRIGHT-WINNER.txt)" and means: modified by GIMZZY
+up to that date, and by LARP Winner after it. Comments that marked single changes with that name
+were reworded on 10 December 2026; what they describe is unchanged.
+
+Cargo.toml, apps/larp/src/main.rs, apps/larp/src/run.rs, crates/larp-core/src/lib.rs,
+crates/larp-core/src/logging.rs, crates/larp-core/src/pad.rs, crates/larp-formats/src/gfx.rs,
+crates/larp-formats/src/lib.rs, crates/larp-game/Cargo.toml, crates/larp-game/src/lib.rs,
+crates/larp-game/src/prompts.rs, crates/larp-game/src/prompts/font.rs,
+crates/larp-game/src/prompts/hook.rs, crates/larp-game/src/prompts/playstation.rs,
+crates/larp-game/src/settings.rs, crates/larp-gpu/Cargo.toml, crates/larp-hle/Cargo.toml,
+crates/larp-hle/src/modules/lifecycle.rs, crates/larp-hle/src/modules/mod.rs,
+crates/larp-hle/src/modules/mouselook.rs, crates/larp-hle/src/settings.rs,
+crates/larp-loader/src/lib.rs, crates/larp-loader/src/tls.rs, crates/larp-loader/src/windows.rs,
+crates/larp-shader/src/emit/by_hash/code.rs, crates/larp-shader/src/emit/by_hash/code.rs.pre,
+crates/larp-simd/Cargo.toml, crates/larp-simd/src/dispatch.rs, crates/larp-simd/src/features.rs,
+crates/larp-simd/src/float.rs, crates/larp-simd/src/lib.rs, crates/larp-simd/src/memory.rs
+
+The source this binary was built from is in src\ of this package (the whole workspace; build with "cargo build --release -p larp", toolchain in src\rust-toolchain.toml).
 
 Third-party files in bin\ (NVIDIA DLSS and Streamline, AMD FidelityFX, Microsoft's D3D12 Agility
-SDK and Visual C++ runtime, SDL) are their owners', unchanged from the GIMZZY package, under the
-terms in THIRD-PARTY-NOTICES.txt and the licence files next to them.
+SDK and Visual C++ runtime, SDL) are their owners', under the terms in THIRD-PARTY-NOTICES.txt and
+the licence files next to them.
 
 This package holds no game files. This program is distributed in the hope that it will be useful,
 but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A

@@ -56,12 +56,12 @@ fn mode() -> Mode {
     static MODE: OnceLock<Mode> = OnceLock::new();
     *MODE.get_or_init(|| {
         let asked = match std::env::var("LARP_WARM").as_deref().map(str::trim) {
-            // GIMZZY: `full` is the same as unset: every listed and created pipeline is warmed.
+            // `full` is the same as unset: every listed and created pipeline is warmed.
             Err(_) | Ok("") | Ok("0") | Ok("full") => Mode::Off,
             Ok("report") => Mode::Report,
             Ok("used") => Mode::Used,
             Ok("used_only") => Mode::UsedOnly,
-            // GIMZZY: every pipeline once; after that only what is used, the
+            // Every pipeline once; after that only what is used, the
             // others being on disk already.
             Ok("auto") if ready() => Mode::UsedOnly,
             Ok("auto") => Mode::Off,
@@ -102,7 +102,7 @@ fn mode() -> Mode {
     })
 }
 
-/// GIMZZY: the card's driver version, from `crate::vendor` at the device.
+/// The card's driver version, from `crate::vendor` at the device.
 pub(crate) static DRIVER: AtomicU64 = AtomicU64::new(0);
 
 /// What a full warm was made with: what shaders are translated from (the

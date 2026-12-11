@@ -21,7 +21,7 @@
 //! LARP Winner: F9 is the performance dashboard's ([`super::dash`]), in
 //! this panel's corner: whole, then its small view, then hidden. No other
 //! key is taken for it (F11 was its key for a day, and is the title's
-//! again). This panel is GIMZZY's own and is as it was with
+//! again). This panel is the classic one and is as it was with
 //! `LARP_PERF_CLASSIC=1` ([`classic`]): F9 steps it, and the dashboard
 //! shows beside it, in the top right corner, only with `LARP_DASHBOARD=1`,
 //! from the start to the end of the run. The sampler is shared by the two:
@@ -29,7 +29,7 @@
 
 use std::sync::atomic::{AtomicU8, AtomicU32, AtomicU64, Ordering};
 
-/// LARP Winner: whether F9 is GIMZZY's own panel's (`LARP_PERF_CLASSIC=1`):
+/// LARP Winner: whether F9 is the classic panel's (`LARP_PERF_CLASSIC=1`):
 /// 0 no, 1 yes, [`CLASSIC_UNREAD`] until the environment was read.
 static CLASSIC: AtomicU8 = AtomicU8::new(CLASSIC_UNREAD);
 const CLASSIC_UNREAD: u8 = 2;
@@ -81,7 +81,7 @@ const HIDDEN: u32 = 0;
 const COMPACT: u32 = 2;
 
 /// F9. LARP Winner: steps the dashboard: hidden, whole, its small view,
-/// hidden. With [`classic`], steps GIMZZY's panel as before: hidden, whole,
+/// hidden. With [`classic`], steps the classic panel as before: hidden, whole,
 /// compact, hidden.
 pub fn toggle() {
     toggles();
@@ -133,7 +133,7 @@ fn dashboard() -> u8 {
 
 /// Sets [`DASHBOARD`] under the sampler's lock (as [`toggle`]): hidden, its
 /// place is emptied and what it kept let go, and the sampler with it unless
-/// GIMZZY's panel shows; shown otherwise than it was, it is made anew at the
+/// the classic panel shows; shown otherwise than it was, it is made anew at the
 /// next frame rather than at the next refresh, so that the key answers at
 /// once.
 fn set_dashboard(sampler: &mut Option<sampler::Sampler>, to: u8) {
@@ -149,7 +149,7 @@ fn set_dashboard(sampler: &mut Option<sampler::Sampler>, to: u8) {
     }
 }
 
-/// The tests' way to show the whole dashboard beside GIMZZY's panel, as
+/// The tests' way to show the whole dashboard beside the classic panel, as
 /// `LARP_DASHBOARD=1` does from the start, and to hide it: no key does.
 #[cfg(test)]
 pub(super) fn toggle_dashboard() {
@@ -568,7 +568,7 @@ mod sampler {
             // Compact: the title's own rate, and the rate shown with frame
             // generation's frames.
             if self.toggles % STATES == COMPACT {
-                let title = format!("GIMZZY {}", crate::overlay::RELEASE_VERSION);
+                let title = format!("LARP Winner {}", crate::overlay::RELEASE_VERSION);
                 let columns = 12u16.max(title.chars().count() as u16);
                 let row = |label: &str, value: String, tone: Tone| {
                     let at = columns.saturating_sub(value.chars().count() as u16);
@@ -667,7 +667,7 @@ mod sampler {
             if waiting > 0 {
                 rows.push(line("compiling", format!("{making} now, {} queued", waiting.saturating_sub(making)), Tone::Fixed));
             }
-            rows.push(line("GIMZZY", crate::overlay::RELEASE_VERSION, Tone::Dim));
+            rows.push(line("LARP Winner", crate::overlay::RELEASE_VERSION, Tone::Dim));
             Panel { columns: COLUMNS, rows }
         }
     }

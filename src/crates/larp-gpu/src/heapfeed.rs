@@ -259,7 +259,7 @@ struct Feed {
     follow: Follow,
 }
 
-/// GIMZZY: lets go of the feed's idle upload arenas (once a second, `host::sweep`).
+/// Lets go of the feed's idle upload arenas (once a second, `host::sweep`).
 pub(crate) fn trim_uploads(finished: u64, now: u64) {
     let released = match FEED.try_lock() {
         Ok(mut feed) => feed.staging.trim(finished, now),

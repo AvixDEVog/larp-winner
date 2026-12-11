@@ -21,7 +21,7 @@
 //! and each present while it shows draws that over the back buffer, blended
 //! by its alpha (`crate::planes::record_panel`). A solid panel, and any
 //! panel where the host refuses the blend or `LARP_PANEL_BLEND=0`, is as
-//! GIMZZY has it: an upload buffer copied into the back buffer
+//! it was before: an upload buffer copied into the back buffer
 //! (`CopyTextureRegion`).
 
 pub(crate) mod dash;
@@ -30,7 +30,7 @@ pub mod perf;
 mod picture;
 
 /// Release shown by the in-game panels and their dialogs.
-pub const RELEASE_VERSION: &str = "V4.5.2";
+pub const RELEASE_VERSION: &str = "1.6.0";
 
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -78,9 +78,9 @@ pub enum Band {
     /// scale). The row is three pixels higher than the bar. Its spans are
     /// not drawn.
     Meter { parts: Vec<(u16, [u8; 3])>, mark: Option<u16>, thick: u8 },
-    /// GIMZZY: a row of tab names, a filled pill under the one `width` columns from `column`.
+    /// A row of tab names, a filled pill under the one `width` columns from `column`.
     Tabs { column: u16, width: u16 },
-    /// GIMZZY: a title row with a button's pill `width` columns from `column`, filled when `lit`.
+    /// A title row with a button's pill `width` columns from `column`, filled when `lit`.
     Header { column: u16, width: u16, lit: bool },
 }
 
@@ -304,8 +304,8 @@ fn weigh(colour: [u8; 3], alpha: u8) -> [u8; 4] {
 const BACKGROUNDS: [[u8; 3]; 7] =
     [[15, 16, 21], [0, 0, 0], [10, 18, 40], [24, 12, 36], [10, 26, 18], [34, 10, 14], [36, 38, 42]];
 /// LARP Winner: ice (its own, the one unless another is picked), then
-/// GIMZZY's: blue, cyan, green, red, orange, purple, white, and magenta
-/// (GIMZZY's own first colour, kept as a choice).
+/// blue, cyan, green, red, orange, purple, white, and magenta
+/// (the first colour the menu had, kept as a choice).
 const ACCENTS: [[u8; 3]; 9] = [
     [64, 196, 255], [40, 120, 240], [0, 180, 200], [40, 180, 90],
     [220, 50, 50], [240, 130, 20], [150, 80, 230], [190, 195, 205],
@@ -620,7 +620,7 @@ fn raster(panel: &Panel, look: Look) -> Picture {
 /// [`raster`] with the background `solid` of 255: under 255 the picture has
 /// its see-through form too ([`Picture::glass`]), and dim text is lighter
 /// ([`ink`]); `pixels` is then that picture over its own background made
-/// solid. At 255 it is the panel as GIMZZY draws it.
+/// solid. At 255 it is the panel as it was drawn before.
 fn raster_at(panel: &Panel, look: Look, solid: u8) -> Picture {
     let (w, h) = size(panel, &look);
     let px = |v: u32| look.px(v);
@@ -868,7 +868,7 @@ fn raster_at(panel: &Panel, look: Look, solid: u8) -> Picture {
     // LARP Winner: a see-through panel's corners are round, and one with no
     // line around it has a faint one, as see-through as its background:
     // against a dark frame its edge would not show. (The solid picture is
-    // left as it is: a panel copied onto the frame is GIMZZY's rectangle.)
+    // left as it is: a panel copied onto the frame is the plain rectangle.)
     if let Some(glass) = glass.as_mut() {
         let mix = |a: [u8; 4], b: [u8; 4], by: f32| -> [u8; 4] {
             std::array::from_fn(|n| (f32::from(a[n]) + (f32::from(b[n]) - f32::from(a[n])) * by + 0.5) as u8)
@@ -1069,7 +1069,7 @@ fn picture(place: Place, drawn: u64, solid: u8, look_of: impl FnOnce(&Panel) -> 
 
 pub(crate) use copy::record;
 
-/// GIMZZY: where the middle panel was last copied: its left and top in the back buffer, its scale,
+/// Where the middle panel was last copied: its left and top in the back buffer, its scale,
 /// and the back buffer's size. For the mouse on its button.
 static PLACED_AT: Mutex<Option<(u32, u32, f32, u32, u32)>> = Mutex::new(None);
 
@@ -1351,7 +1351,7 @@ mod copy {
                 (look.px(w + 2 * CORNER_INSET) <= width && look.px(h + 2 * CORNER_INSET) <= height).then_some(look)
             }
             // LARP Winner: the dashboard is tall, and is in the left corner
-            // unless GIMZZY's panel has it: drawn smaller where it would not fit.
+            // unless the classic panel has it: drawn smaller where it would not fit.
             Place::Corner | Place::Right => right_look(panel, corner_scale(height), CORNER_INSET, width, height),
         };
         let began = std::time::Instant::now();
@@ -1416,7 +1416,7 @@ mod copy {
             d.number = number;
             d.scale = look.scale;
             d.inset = if place == Place::Middle { 0 } else { look.px(CORNER_INSET) };
-            // The dashboard's own cost: it is at the right where GIMZZY's panel has the corner.
+            // The dashboard's own cost: it is at the right where the classic panel has the corner.
             if place == if super::perf::classic() { Place::Right } else { Place::Corner } {
                 super::dash::drawn_in(began.elapsed());
             }

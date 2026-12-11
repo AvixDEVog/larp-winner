@@ -76,7 +76,7 @@ static PRIMED: OnceLock<Primed> = OnceLock::new();
 /// Makes the title's samplers in their order. Called right after the device
 /// is made, before anything else has a static sampler.
 pub(crate) fn prime(device: &ID3D12Device) {
-    // GIMZZY: off unless asked for. On, the blobs saved before are not read, and compiling the
+    // Off unless asked for. On, the blobs saved before are not read, and compiling the
     // title's pipelines again took hours here.
     if !std::env::var("LARP_SAMPLER_ORDER").is_ok_and(|v| v.trim() == "1") {
         return;

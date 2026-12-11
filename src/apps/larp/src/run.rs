@@ -1,4 +1,4 @@
-// GIMZZY - modified build, 2026-12-05
+// Modified build, 2026-12-05 and later (COPYRIGHT-WINNER.txt)
 use std::path::Path;
 
 use anyhow::{Context, Result};
@@ -129,7 +129,7 @@ pub fn run(
     larp_hle::modules::placement::start();
     // The settings file before the hooks that read it.
     larp_hle::settings::load(larp_hle::runtime::title().settings_file());
-    // GIMZZY: F10 > Misc > Intro video keeps the intro the launcher would skip. After the settings,
+    // F10 > Misc > Intro video keeps the intro the launcher would skip. After the settings,
     // which set LARP_INTRO; before any title code reads its arguments.
     let intro = std::env::var("LARP_INTRO").is_ok_and(|v| v.trim() == "1");
     let title_args: Vec<String> =
@@ -286,7 +286,7 @@ fn keyboard_and_mouse(hash: &str, image: &larp_loader::LoadedImage) {
     use larp_core::pad::{PadControl, fallback_key};
     use larp_game::prompts::{self, Style};
     use larp_hle::modules::gameinput::{self, LastInput};
-    // GIMZZY: the keyboard bindings of bindings.ini (the newer path), else the older LARP_KEYBOARD=1 one.
+    // The keyboard bindings of bindings.ini (the newer path), else the older LARP_KEYBOARD=1 one.
     let bound = gameinput::mnk::prompt_keys();
     // The one executable whose offsets these are.
     if !hash.eq_ignore_ascii_case("b99f876b74d4a77f03af5f878223b27bd647b5c35a79d5decd9f716504239e93") {

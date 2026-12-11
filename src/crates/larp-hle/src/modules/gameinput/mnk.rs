@@ -372,7 +372,7 @@ fn default_look_keys(b: &mut Bindings) {
 
 
 /// The bindings, read once (`LARP_MNK_BINDINGS`); `None`: off.
-/// GIMZZY (from Darner): the keys bound to each gamepad control, first choice first, for the
+/// From Darner: the keys bound to each gamepad control, first choice first, for the
 /// keyboard prompts (`larp_game::prompts::use_bound_keys`); `None` while mouse and keyboard is off.
 pub fn prompt_keys() -> Option<Vec<(larp_core::pad::PadControl, Vec<u8>)>> {
     use larp_core::pad::PadControl;
@@ -677,7 +677,7 @@ pub(super) fn sample(keys: &[KeyState]) -> Option<PadState> {
     if m.window != hwnd as usize {
         *m = Mouse { window: hwnd as usize, ..Default::default() };
     }
-    // GIMZZY: F2 freed the pointer: the mouse is not the game's at all.
+    // F2 freed the pointer: the mouse is not the game's at all.
     let free = larp_gpu::cursor_free();
     if free {
         crate::mouselook::set_captured(hwnd, false);

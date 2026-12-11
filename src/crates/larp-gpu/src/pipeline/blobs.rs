@@ -703,7 +703,7 @@ enum Job {
     Created,
 }
 
-/// GIMZZY: the most blob bytes waiting for the writer (from DelusionFix); past it a blob is not kept
+/// The most blob bytes waiting for the writer (from DelusionFix); past it a blob is not kept
 /// on disk this run (its pipeline is made again next run) instead of staying in RAM.
 const MOST_QUEUED_BYTES: u64 = 128 << 20;
 static QUEUED_BYTES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
