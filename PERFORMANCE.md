@@ -62,6 +62,30 @@ the card. So neither a lower DLSS mode nor a resolution that adapts to the frame
 40 fps in the dense city; they would cost sharpness there for no gain. One lap each: run-to-run
 noise is about 2 fps.
 
+### What the floor is made of (10 Dec 2026, two laps with `LARP_CARD_TIMES=all`)
+
+The heavy 40 s of the route (9,000 to 11,000 draws a frame), card time a frame:
+
+| | 1920x1088 render | 1280x720 render |
+|---|---|---|
+| Compute | 12.2 ms | 11.5 ms |
+| Mesh draws | 7.4 ms | 8.0 ms |
+| Layer (DLSS, structure builds, copies) | 3.4 ms | 3.0 ms |
+| Other draws | 2.6 ms | 2.3 ms |
+| Card idle between lists | 3.8 ms | 6.4 ms |
+
+- **Compute is mostly a fixed cost.** 3,224 dispatches a frame over 1,096 programs at the large
+  size, 3,198 over 1,097 at the small one, and the same 12 to 13.6 ms in light and heavy places.
+  Only the screen-sized programs halve with the picture (about a third of the time); the rest does
+  not depend on the render size or on the place. What those thousand programs do is not known.
+- **In the heavy stretch the card waits for work.** It stands idle 3.8 ms a frame (6.4 ms at the
+  small size: it finishes sooner and waits longer), mostly "a submission not yet sent". About
+  0.8 ms of that is the profiler's own read-backs. This is the one part of the floor that is the
+  processor side, and the reason a smaller picture gains nothing there.
+- The profile costs frame rate (32.7 against 38.6 fps), so its milliseconds are larger than in
+  play; the proportions are what to read. The second lap's last third was disturbed (frames of
+  150 ms and more, cause not found) and is not used.
+
 ## What causes freezes
 
 Before the changes, real sessions had 1.1 to 1.8 freezes of 120 ms or more a minute, the longest 1
