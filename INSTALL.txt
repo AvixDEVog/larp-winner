@@ -25,15 +25,16 @@ INSTALL THE BUILD
   compile screen. Later starts load them.
   F10 in game opens the settings, F9 the performance dashboard (press again for its rendering view, again for its small view, again to hide). play-safe.cmd starts with every larp-winner switch off.
 
-RESHADE (OPTIONAL)
-  ReShade (reshade.me) is someone else's program and is not in this package. To use it:
-  1. Make the folder bin\reshade in this package.
-  2. Put ReShade64.dll in it (ReShade's setup file opens as an archive, for instance with 7-Zip).
-     Effect files go in bin\reshade\reshade-shaders.
-  3. Start the game. The start window says "reshade loaded"; Home opens ReShade's menu.
-  Do not install it with ReShade's setup into bin (no dxgi.dll beside larp.exe is needed).
-  To start without it: LARP_RESHADE=0 in bin\extra-env.txt, or take the file out.
-  It costs frame rate even with no effect on; see PERFORMANCE.md.
+RESHADE (INCLUDED)
+  ReShade 6.8.0 (reshade.me, by crosire, its own licence in bin\reshade) comes with this package
+  from 1.6.1: bin\reshade\ReShade64.dll. The program loads it by itself at each start; Home
+  opens ReShade's menu. No dxgi.dll beside larp.exe is needed, and ReShade's own setup is not.
+  Effect files are not included. Put a shader pack (for instance github.com/crosire/reshade-shaders,
+  or the reshade-shaders folder of another game where ReShade's setup installed them) in
+  bin\reshade\reshade-shaders, so that there are bin\reshade\reshade-shaders\Shaders and
+  ...\Textures. Then Home, and Reload.
+  To start without ReShade: LARP_RESHADE=0 in bin\extra-env.txt, or delete bin\reshade\ReShade64.dll.
+  It costs a little frame rate even with no effect on; effects cost more.
 
 FRAME GENERATION 3X AND UP, OR ON RTX 20/30 CARDS (MFG UNLOCKER)
   MFG Unlocker is someone else's mod (github.com/dashdogy/MFG-Unlocker). This package does not

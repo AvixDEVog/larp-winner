@@ -9,6 +9,11 @@ bin/mfg/
 bin/scripts/
 bin/plugins/
 bin/mods/
+bin/reshade/ReShade.ini*
+bin/reshade/ReShade*.log*
+bin/reshade/ReShadePreset.ini
+bin/reshade/reshade-shaders/
+bin/reshade/*.addon*
 # build output of src\
 src/target/
 src/target-*/

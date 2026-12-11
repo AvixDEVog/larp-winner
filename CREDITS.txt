@@ -50,6 +50,9 @@ LarpCity v1.3.0 also: the tap latch (gameinput/taps.rs) and the design of keyboa
 GIMZZY 4.5.2 (GPL-3.0-or-later): its translator, picture, sound and memory changes, launcher
 fixes and replacement shaders, merged on 10 December 2026 (CHANGELOG.md, 1.6.0).
 
+ReShade 6.8.0 by crosire (Patrick Mours), BSD 3-Clause: bin\reshade\ReShade64.dll, unchanged,
+from reshade.me; licence in bin\reshade\LICENSE-ReShade.txt.
+
 mimalloc by Microsoft (MIT), through the mimalloc crate by Octavian Oncescu and contributors (MIT).
 Microsoft DirectX 12 Agility SDK 1.621 (bin\D3D12), under Microsoft's license.
 

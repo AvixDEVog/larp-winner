@@ -4,6 +4,21 @@ Newest first. `CHANGES-WINNER.md` has the detail of each change and how it was c
 below says how far the evidence goes: **played** (seen in real sessions on the build PC),
 **measured** (bench laps or session logs), **unit** (unit or compile tests only).
 
+## 1.6.1 (10 December 2026)
+
+A package release on the owner's word: the program is 1.6.0's (exe `89BF5527`, its log says 1.6.0).
+
+- **ReShade 6.8.0 bundled**: `bin\reshade\ReShade64.dll` (build 6.8.0.2155, 64-bit, with add-on
+  support), taken unchanged from `ReShade_Setup_6.8.0_Addon.exe` downloaded from reshade.me on
+  10 Dec 2026; the same bytes as the file the owner tested in the game. Its BSD 3-Clause licence is
+  `bin\reshade\LICENSE-ReShade.txt`. It loads at every start unless `LARP_RESHADE=0`. Effect
+  files are not included (their licences differ file by file).
+- ReShade's own files in that folder (`ReShade.ini`, logs, presets, `reshade-shaders`) are ignored
+  by Git.
+
+Checked: the DLL's SHA-256 against the official download. **Not checked: a fresh install of this
+package started with it** (the owner's play copy runs the same exe and DLL).
+
 ## 1.6.0 (10 December 2026)
 
 Exe `89BF5527`, names itself 1.6.0 (`B69674C3` and `0500A37F` were the same before the additions

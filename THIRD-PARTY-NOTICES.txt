@@ -11,6 +11,6 @@ Beside the program in packaged builds:
 - AMD FidelityFX runtime (bin/fsr): AMD's license
 - SDL3 (bin/SDL3.dll): zlib license
 - Microsoft D3D12 Agility SDK (bin/D3D12) and Visual C++ runtime: Microsoft's terms
-- ReShade by crosire, if added (bin/reshade): BSD 3-Clause. Not shipped with this package.
+- ReShade 6.8.0 by crosire (bin/reshade/ReShade64.dll): BSD 3-Clause, bin/reshade/LICENSE-ReShade.txt
 - MFG Unlocker by dashdogy, if added: MIT for its own code; it also holds Intel
   XeSS data under Intel's license. Ship its LICENSE and NOTICE.md with it.

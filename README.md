@@ -1,7 +1,7 @@
 # larp-winner
 
 My own fork of larp, tuned against stutter, pop-in and black or blocky shadows. Current version:
-**1.6.0**. It started from the GIMZZY build of larp (V4.0.4) and has been developed on its own
+**1.6.1**. It started from the GIMZZY build of larp (V4.0.4) and has been developed on its own
 since: same launcher, same keys (F9 performance, F10 settings), same saves and settings folder.
 
 **No game files are in this package.** You need your own copy of the game's Xbox Series files.
@@ -21,16 +21,23 @@ screen. Later starts load them.
 Needs Windows 10/11 x64 and an NVIDIA card with a current driver.
 `README.txt` is the guide to options, keys and troubleshooting.
 
+## New in 1.6.1
+
+- **ReShade 6.8.0 is in the package** (`bin\reshade\ReShade64.dll`, the official file from
+  reshade.me, with its licence beside it) and loads at every start; Home opens its menu. Effect
+  files are not included: put a shader pack in `bin\reshade\reshade-shaders` (`INSTALL.txt`).
+  `LARP_RESHADE=0` in `bin\extra-env.txt` starts without it.
+- The program itself is the one of 1.6.0 (exe `89BF5527`; its log still says 1.6.0).
+
 ## New in 1.6.0
 
 - **Faster.** The bench lap (Xbox Series X profile, 2560x1440 output, DLSS performance, frame
   generation off, RTX 5080) went from 42.5 and 43.3 game frames a second on 1.5.2 to 46.5 to 50.4
   on 1.6.0 over six valid laps: 4 to 7 more, about 10 to 17 %. Numbers and limits under
   "How good is it".
-- **ReShade is supported as an add-on.** Put `ReShade64.dll` in `bin\reshade` and the program
-  loads it by itself before the graphics device is made; Home opens ReShade's menu. No `dxgi.dll`
-  beside the program, and `LARP_RESHADE=0` starts without it. ReShade itself is not in this
-  package; `INSTALL.txt` has the three steps.
+- **ReShade is supported.** The program loads `bin\reshade\ReShade64.dll` by itself before the
+  graphics device is made; Home opens ReShade's menu. No `dxgi.dll` beside the program, and
+  `LARP_RESHADE=0` starts without it. (1.6.0 came without the file; 1.6.1 includes it.)
 - **Sharper distant textures under DLSS and FSR**: the game's own texture sharpening offset for the
   upscaler was being dropped and is now applied.
 - **Button pictures follow what you last used**: keyboard keys after the keyboard or mouse,
