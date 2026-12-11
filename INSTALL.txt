@@ -1,4 +1,4 @@
-larp-winner 1.5.1: install
+larp-winner 1.5.2: install
 
 WHAT IS IN THIS ZIP
   bin\           the build (larp.exe and what it needs)

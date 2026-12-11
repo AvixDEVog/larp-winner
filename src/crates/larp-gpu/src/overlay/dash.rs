@@ -526,6 +526,8 @@ pub(super) fn refresh(now: Instant, times: &VecDeque<f32>, minute: &VecDeque<f32
         lows: lows(minute),
         jitter: jitter(times, n as usize),
         busy: known(busy),
+        limit: crate::framelimit::last(),
+        render: crate::dlss::on().then(crate::dlss::taken_scale),
         load: crate::cardbusy::load().filter(|l| now.saturating_duration_since(l.at) <= LOAD_KEPT),
         processors: std::thread::available_parallelism().map_or(0, |n| n.get() as u32),
         waits: (!waits[0].is_nan()).then_some(waits),
@@ -621,6 +623,10 @@ struct Figures {
     jitter: Option<f32>,
     /// The card's busy share by the layer's clock, percent.
     busy: Option<f32>,
+    /// LARP Winner: what limited the frame rate in the last second.
+    limit: crate::framelimit::Limit,
+    /// While DLSS or FSR upscales: the render side as a part of the output's.
+    render: Option<f32>,
     load: Option<crate::cardbusy::Load>,
     /// The PC's logical processors (0: not known).
     processors: u32,
@@ -854,6 +860,15 @@ fn panel(f: &Figures) -> Panel {
         Some(busy) => line("busy with this game", format!("{busy:.0} %"), Tone::Text),
         None => line("busy with this game", none(), Tone::Dim),
     });
+    // LARP Winner: what frames waited for, and the render size.
+    rows.push(match f.limit {
+        crate::framelimit::Limit::Unknown => line("frame rate limited by", none(), Tone::Dim),
+        limit => line("frame rate limited by", limit.name(), Tone::Text),
+    });
+    rows.push(match f.render {
+        Some(scale) => line("render side", format!("{:.0} % of output", 100.0 * scale), Tone::Text),
+        None => line("render side", "the game's own upscaler", Tone::Dim),
+    });
     match f.load.as_ref().and_then(|l| l.card.as_ref()) {
         Some((ours, others)) => {
             let mut ours = ours.clone();
@@ -1054,6 +1069,8 @@ mod tests {
             lows: None,
             jitter: None,
             busy: None,
+            limit: crate::framelimit::Limit::Unknown,
+            render: None,
             load: None,
             processors: 0,
             waits: None,
@@ -1087,6 +1104,8 @@ mod tests {
             lows: Some([21.3, 38.9, 41.0]),
             jitter: Some(0.9),
             busy: Some(93.0),
+            limit: crate::framelimit::Limit::Card,
+            render: Some(0.5),
             load: Some(crate::cardbusy::Load {
                 at: Instant::now(),
                 card: Some((vec![("3D".to_string(), 88.0), ("Compute_0".to_string(), 7.0), ("Copy".to_string(), 1.0)], 3.0)),
@@ -1126,6 +1145,8 @@ mod tests {
         f.lows = Some([99_999.0; 3]);
         f.jitter = Some(99_999.9);
         f.busy = Some(100.0);
+        f.limit = crate::framelimit::Limit::Processor;
+        f.render = Some(1.0);
         f.waits = Some([9_999.9; 3]);
         f.processors = 4096;
         if let Some(load) = f.load.as_mut() {

@@ -17,6 +17,7 @@
 
 mod submitzones;
 pub mod memory_saver;
+mod framelimit;
 pub mod mfg_unlock;
 pub mod mfg_unlocker;
 pub mod framewaits;

@@ -6,6 +6,23 @@ below says how far the evidence goes: **played** (seen in real sessions on the b
 
 ## Unreleased (branch `dev`)
 
+Exe `50FA0927`, names itself 1.5.2. From the owner's request for 60 rendered frames a second at
+1440p: measured, not reached (PERFORMANCE.md has the laps). What changed in the program:
+
+- **F9 dashboard, GPU section: two new rows.** "frame rate limited by": frame cap, graphics card
+  or processor side, from the last second's frame time, the card's busy share and the cap.
+  "render side": the render size as a part of the output's while DLSS or FSR upscales
+  (`framelimit.rs`, `dash.rs`). Checked: **unit** (20 dashboard and limit tests). Not yet seen in game.
+- **Frame-rate cap 45** added to 30, 40, 60, 90, 120, 144 in the F10 menu and settings.ini
+  (`larp-game/settings.rs`). Whether the title's clock steps cleanly at 45 is not known: its step
+  comes from the title's own code. Not yet tried in game.
+- **Launcher**: options.ini's `frame_rate` may be 45, 90, 120 or 144 as well (`bin/launch.ps1`;
+  it refused all but 30, 40, 60). Checked: the script parses.
+- Built and removed again: an adaptive render size (each step froze the game for a second and
+  left a shadow wrong for a moment) and a join of heap-feed copies (joined under 1 %).
+
+The entries below are exe `26F3D5BE`, 1.5.1.
+
 Exe `26F3D5BE`, names itself 1.5.1. From three players' reports on other PCs.
 
 - **The game follows the pad you last touched** (`gameinput.rs`, `ActivePad`). Before, each stick

@@ -13235,7 +13235,10 @@ impl Meter {
         crate::skinstat::line(frames);
         #[cfg(feature = "diagnostics")]
         crate::nullviews::line(frames);
-        crate::overlay::perf::second(card_clock_line(frames, ms), copy_mb);
+        let busy = card_clock_line(frames, ms);
+        // LARP Winner: what limits the frame rate, for the dashboard.
+        crate::framelimit::second(ms, busy);
+        crate::overlay::perf::second(busy, copy_mb);
         // LARP Winner: the same second for the dashboard's rendering view.
         crate::overlay::dash::render_second(crate::overlay::dash::RenderSecond {
             draws,

@@ -139,6 +139,15 @@ fn asked_for() -> u64 {
     u64::from(ASKED_SCALE.load(Relaxed)) | u64::from(asked_upscaler()) << UPSCALER_SHIFT
 }
 
+/// LARP Winner, for the dashboard: the part of the output's side the title
+/// was last told to render at (as asked, before it asked).
+pub(crate) fn taken_scale() -> f32 {
+    match TAKEN.load(Relaxed) {
+        NOT_TAKEN => f32::from_bits(ASKED_SCALE.load(Relaxed)),
+        taken => f32::from_bits(taken as u32),
+    }
+}
+
 /// Asks for an upscaler: [`OWN`], [`DLSS`], [`FSR`] or [`DLSS_RR`]; `None` (or any other
 /// number) for the default. From any thread, taken at the title's frame
 /// reset (module comment).

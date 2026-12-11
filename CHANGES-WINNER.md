@@ -131,3 +131,13 @@ of it has been seen in game, and no frame rate was measured for it.
 | MFG Unlocker is also found in `bin\` and the package folder; the start window says whether it is installed; the F10 line is short | in the exe and `bin\launch.ps1` | unit; one start on the build PC loaded it from `bin\mfg` |
 | A card that reports no ray tracing tier 1.1 is named in the start window and in F10 > Ray tracing | in the exe | builds; cannot show on the build PC |
 | The start menu says the screen-size default is the sharpest and names 2560x1440 for more frames | `bin\menu.ps1` | parse only |
+
+## After 1.5.1 (exe 50FA0927, names itself 1.5.2, unreleased)
+
+- `crates/larp-gpu/src/framelimit.rs` (new): what limited the frame rate in the last second
+  (frame cap, graphics card, processor side), from the meter's figures. Read by the dashboard only.
+- `crates/larp-gpu/src/overlay/dash.rs`: two rows in the GPU section, the limit and the render side.
+- `crates/larp-gpu/src/dlss.rs`: `taken_scale()` for that row. `frame.rs`: `interval_ms()`. `host.rs`: the
+  meter calls `framelimit::second`.
+- `crates/larp-game/src/settings.rs`: frame-rate cap 45.
+- `bin/launch.ps1`: options.ini frame_rate 45, 90, 120, 144 accepted.

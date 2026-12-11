@@ -84,6 +84,11 @@ pub(crate) extern "system" fn set_interval(
     S_OK
 }
 
+/// LARP Winner (`crate::framelimit`): the clock's interval now, ms.
+pub(crate) fn interval_ms() -> f64 {
+    clock_interval().as_secs_f64() * 1000.0
+}
+
 /// The clock's interval now (a sixtieth before the title set one).
 fn clock_interval() -> Duration {
     clock().as_ref().map_or(SIXTIETH, |c| c.interval)

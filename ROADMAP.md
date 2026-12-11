@@ -75,6 +75,12 @@ compile workers cannot change after the start.
 | 3.3 | Bring the existing rules under it one at a time (stream follow, kept mips, RAM copy timeout), each still switchable off | yes |
 | 3.4 | Hardware profile at start (card memory, core count and cache layout, RAM) choosing safe starting values; the build PC's profile first | yes |
 
+Measured 10 Dec 2026 (PERFORMANCE.md): a rule that steps the render size by frame time cannot be
+had in this layer (a step is the title's frame reset: a one-second stand and a moment of wrong
+shadows), and neither the render size nor the title's quality settings move the frame rate enough
+to be worth a rule. What is left for this section is what does not touch the picture: compile
+workers, streaming and memory.
+
 Rule for all of section 3: a rule that cannot be shown to help in a same-day comparison is removed,
 not left in.
 

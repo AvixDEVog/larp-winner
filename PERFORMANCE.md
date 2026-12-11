@@ -126,6 +126,60 @@ Both laps were lower than the morning's 38.6 base lap. With the game closed, oth
 8 % of the card and 3.8 GB of its memory (a live wallpaper, browsers, launchers, overlays), which
 was not checked in the morning: compare laps only within one sitting.
 
+### 60 real frames a second at a 2560x1440 output: asked for, measured, not reached (10 Dec 2026)
+
+Asked for by the owner as "LARP Winner 2.0": 60 rendered frames a second at 1440p without frame
+generation. Every lap below is the same city loop, frame generation off, cap out of the way (144),
+reduced ray tracing, DLSS at its default mode (performance: 1280x720 inside). Two laps of the same
+settings in one evening came in between 40.3 and 43.6 fps, so differences under 3 fps say nothing.
+
+| Lap | Exe | Average | Median frame | 1 % low |
+|---|---|---|---|---|
+| Base | 26F3D5BE | 40.3 fps | 24.2 ms | 26.5 fps |
+| DLSS ultra performance (848x480 inside) | 26F3D5BE | 43.3 fps | 22.5 ms | 29.4 fps |
+| Base | 23F8CC6A | 43.6 fps | 22.2 ms | 28.2 fps |
+| Base, first of the series | 50FA0927 | 40.7 fps | 24.3 ms | 29.4 fps |
+| Object detail distance 1 (the title's own; the owner plays at 1.5) | 50FA0927 | 40.2 fps | 24.4 ms | 25.2 fps |
+| Graphics `performance`, distance at the level's 0.75 | 50FA0927 | 40.9 fps | 24.0 ms | 27.6 fps |
+| Graphics `low`, distance 0.5 | 50FA0927 | 41.2 fps | 24.1 ms | 28.3 fps |
+| Ray tracing off | 50FA0927 | 41.9 fps | 23.4 ms | 28.7 fps |
+| Base, last of the series | 50FA0927 | 41.2 fps | 24.0 ms | 26.5 fps |
+| The title as an Xbox Series S | 50FA0927 | 44.3 fps | 22.0 ms | 28.1 fps |
+
+What that says:
+
+- **Render size is worth 7 %.** Less than half the pixels, 3 fps more. The card's time of a frame
+  here barely follows the render size.
+- **The title's quality settings are worth nothing measurable in this port.** `low` puts sixteen
+  quality settings at their lowest and both detail distances at 0.5 (the log shows them put into
+  the title's settings), and neither the frame rate nor the draws a frame moved (6,890 draws
+  against 6,959). The `performance` and `low` levels of `graphics` are no help to a slower card
+  either, as far as this route shows.
+- **The Series S mode is worth about as much as the render size**, and in the densest 20 s of the
+  route it shows the processor side: frames of 30 ms there with the card idle 6.6 ms of each, so
+  that stretch would not pass about 42 fps with a card of any speed.
+- 60 needs the frame at 16.7 ms: a third less card work than anything above reaches, and in the
+  dense stretch a faster title and submit path as well. Nothing the port can switch gets there.
+
+### An adaptive render size was built and taken out the same day (10 Dec 2026, exe 23F8CC6A)
+
+A rule that stepped the render size down while the card could not hold the cap and up again when
+it could, with an undo for steps that did not shorten the frames. Its logic passed its unit tests.
+In the game (one lap, `balanced`, aiming at 60):
+
+- The title has no way to render into a part of its targets, so each step is its frame reset.
+  Each of the two steps stood the game for a second (frames of 1,007 and 1,022 ms).
+- Each reset logged errors of memory the card owns being read as title memory, and the owner,
+  watching, saw a black blocky shadow on the road for about a second at that moment.
+- The step down did not shorten the frames (23.3 to 25.0 ms, the card 78 % busy), so the rule
+  undid it, as written.
+
+It is out of the source (kept as a patch outside the tree). The same frame reset runs when the
+upscaler or its mode is changed in the F10 menu during play: expect the same one-second stand, and
+set those before playing where you can. What stayed from that work is the dashboard's two rows:
+what limited the frame rate in the last second (frame cap, graphics card, processor side) and the
+render size as a part of the output's.
+
 ## What causes freezes
 
 Before the changes, real sessions had 1.1 to 1.8 freezes of 120 ms or more a minute, the longest 1
