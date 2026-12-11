@@ -86,6 +86,30 @@ The heavy 40 s of the route (9,000 to 11,000 draws a frame), card time a frame:
   play; the proportions are what to read. The second lap's last third was disturbed (frames of
   150 ms and more, cause not found) and is not used.
 
+### The port's own share in the dense stretch (10 Dec 2026, one lap with `LARP_SUBMIT_PHASES=report`)
+
+Unprofiled laps, the densest 20 s of the route (about 10,900 draws a frame): at 1920x1088 the card
+stands idle 2.0 ms a frame, 1.7 ms of it while the port's submitting thread is still working; at
+1280x720, 4.3 and 3.2 ms. Everywhere else on the route the card always has work queued. So this
+one stretch is held by the port's submit path as much as by the card.
+
+Inside the game's own `ExecuteCommandLists` calls there (12.7 ms a frame, against 6 to 8 ms in
+light places), by step: the fed heap's copies 4.6 ms (13,000 to 14,500 announced ranges a frame,
+34 MB, about 4,600 `CopyBufferRegion` calls after the existing merge, in 10 sends), texture sends
+2.5 ms, piece sends 1.5 ms, the driver's execute 0.8 ms, the rest under 0.6 ms each. The lander's
+4 to 6 ms is on its own thread and holds nothing up.
+
+What it is worth: the idle time behind the port is the most a faster submit path can give back at
+this render size, 28.9 to about 27.2 ms a frame there, 34.6 to about 36.8 fps, in about 30 s of a
+235 s lap. Not 40.
+
+Not done, and why: nearly three in four of the heap copies are separated from the one before by
+64 bytes or less and could be one copy, but the bytes in the gap would have to come from title
+memory, and a gap can hold bytes only a shader writes (the card's newer bytes would be
+overwritten with stale ones: wrong pictures, not a crash). Telling such gaps apart safely needs
+the ranges shaders write, checked in a diagnostics build. The gain does not pay for that risk at
+this render size.
+
 ## What causes freezes
 
 Before the changes, real sessions had 1.1 to 1.8 freezes of 120 ms or more a minute, the longest 1
