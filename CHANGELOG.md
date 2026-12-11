@@ -4,7 +4,7 @@ Newest first. `CHANGES-WINNER.md` has the detail of each change and how it was c
 below says how far the evidence goes: **played** (seen in real sessions on the build PC),
 **measured** (bench laps or session logs), **unit** (unit or compile tests only).
 
-## Unreleased (branch `dev`)
+## 1.6.0 (10 December 2026)
 
 Exe `89BF5527`, names itself 1.6.0 (`B69674C3` and `0500A37F` were the same before the additions
 at the end of this entry). From the owner's requests of 10 Dec 2026: take the good

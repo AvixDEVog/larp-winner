@@ -1,7 +1,7 @@
 # larp-winner
 
 My own fork of larp, tuned against stutter, pop-in and black or blocky shadows. Current version:
-**1.5.0**. It started from the GIMZZY build of larp (V4.0.4) and has been developed on its own
+**1.6.0**. It started from the GIMZZY build of larp (V4.0.4) and has been developed on its own
 since: same launcher, same keys (F9 performance, F10 settings), same saves and settings folder.
 
 **No game files are in this package.** You need your own copy of the game's Xbox Series files.
@@ -20,6 +20,32 @@ screen. Later starts load them.
 
 Needs Windows 10/11 x64 and an NVIDIA card with a current driver.
 `README.txt` is the guide to options, keys and troubleshooting.
+
+## New in 1.6.0
+
+- **Faster.** The bench lap (Xbox Series X profile, 2560x1440 output, DLSS performance, frame
+  generation off, RTX 5080) went from 42.5 and 43.3 game frames a second on 1.5.2 to 46.5 to 50.4
+  on 1.6.0 over six valid laps: 4 to 7 more, about 10 to 17 %. Numbers and limits under
+  "How good is it".
+- **ReShade is supported as an add-on.** Put `ReShade64.dll` in `bin\reshade` and the program
+  loads it by itself before the graphics device is made; Home opens ReShade's menu. No `dxgi.dll`
+  beside the program, and `LARP_RESHADE=0` starts without it. ReShade itself is not in this
+  package; `INSTALL.txt` has the three steps.
+- **Sharper distant textures under DLSS and FSR**: the game's own texture sharpening offset for the
+  upscaler was being dropped and is now applied.
+- **Button pictures follow what you last used**: keyboard keys after the keyboard or mouse,
+  PlayStation symbols after a DualSense or DualShock 4, Xbox pictures after another pad, live. The
+  manual icon setting is gone.
+- **PlayStation pads are read directly** over USB or Bluetooth: adaptive triggers, light bar,
+  rumble and touchpad swipes, with settings in F10. Unit tested; **not yet tried with a real pad.**
+- **Video memory under pressure**: fixes for cards with less memory (heaps kept resident, overlaps
+  limited to the bytes in common) and a guard that pauses shader compiling when system memory runs
+  short. Not measured on an 8 GB card.
+- mimalloc as the allocator, Microsoft's D3D12 Agility SDK 1.621, the display kept awake while the
+  game runs, and the window, the F10 menu and the log carry this build's own name.
+
+The first start after updating builds every shader pipeline again, once (15 to 18 minutes on the
+build PC). `CHANGELOG.md` has every change and how far each was checked.
 
 ## New in 1.5.0
 
@@ -55,7 +81,26 @@ The first start after updating compiles the shaders again, once. `CHANGELOG.md` 
 
 ## How good is it
 
-Against the base build (V4.0.4), measured on the one build PC (RTX 5080, DLSS performance):
+Measured on the one build PC (RTX 5080, DLSS performance, Xbox Series X profile):
+
+- **1.6.0 against 1.5.2**, the same self-flying 4.7 km lap through the city, 2560x1440 output, frame
+  generation off: 1.5.2 flew it at 42.5 and 43.3 game frames a second; 1.6.0 at 47.5, 47.7, 49.2,
+  50.4, 49.2 and 46.5 (six valid laps over one evening). The median frame went from 23.0 ms to
+  between 18.9 and 21.1 ms. Most of the gain is the newer shader translator and replacement
+  shaders merged from the 4.5.2 source of the base build. Frame generation multiplies what is
+  shown on top of that.
+- The slowest moments did not get faster: the 1 % low stayed at 27 to 31 frames a second (28.8
+  before). The heaviest stretch of the city is bound by the amount of geometry, not by the layer.
+- A 3840x2160 output (1920x1088 inside) flew the lap at 41.0.
+- The laps were flown with the exes of that evening's steps. The published exe `89BF5527` differs
+  from the last one flown only in how ReShade's settings file is started; it was started once and
+  ran in the world, with no lap of its own.
+- With ReShade loaded and no effect switched on: 44.9 against 46.5 in the lap before it, one lap
+  each, so its cost is small but not settled. Effects cost what they cost.
+- Not looked at in play yet: any effect in ReShade, PlayStation pads, the button pictures
+  switching, 8 GB cards. Nothing was run on AMD or Intel cards.
+
+Earlier, against the base build (V4.0.4):
 
 - 1.5.0 in a play session of 9 December (11 minutes, 2560x1440 output, reduced ray tracing, frame
   generation 2x): about 42 game frames a second (35 to 61), the card 97 % busy, two freezes (0.2 s

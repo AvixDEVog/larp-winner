@@ -195,6 +195,10 @@ The merged exe ran with `LARP_F16_NATIVE=1` (GIMZZY 4.5.2's package has it on).
   those had no frame over 1.3 s.
 - The first start compiled every shader again: 22 minutes.
 
+The published exe `89BF5527` has no lap: run `20261210-224504-v160-final` was closed by hand after
+98 s in the world (exit 0, no error beyond the usual one). It differs from `95C28234` only in
+starting ReShade's settings file.
+
 The three `v162` laps are 3 to 4 fps under the two `v161` laps. The code between them changes text
 only (names, comments) and adds the ReShade loader, which does nothing with `LARP_RESHADE=0`; the
 difference is not explained and was not repeated. Treat 46 to 50 as the spread of this lap that
