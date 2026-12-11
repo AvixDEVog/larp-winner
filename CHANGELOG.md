@@ -6,7 +6,8 @@ below says how far the evidence goes: **played** (seen in real sessions on the b
 
 ## Unreleased (branch `dev`)
 
-Exe `B69674C3`, names itself 1.6.0. From the owner's two requests of 10 Dec 2026: take the good
+Exe `0500A37F`, names itself 1.6.0 (`B69674C3` was the same before the four additions at the end
+of this entry). From the owner's requests of 10 Dec 2026: take the good
 parts of GIMZZY 4.5.2 and of VODKA 0.5.4 (by skuza). Both were read as source and brought in part
 by part (a three-way merge for GIMZZY's, by hand for VODKA's); no file of ours was replaced
 blindly. `CHANGES-WINNER.md` has the files and what was left out.
@@ -26,9 +27,8 @@ From GIMZZY 4.5.2:
   profile check deletes only the profile it made (`bin\launch.ps1`, `bin\nvidia-profile.ps1`).
 - `LARP_F16_NATIVE=1` in `bin\extra-env.txt`, as their package has it: a shorter 16-bit float
   conversion in translated shaders, the same bits for every input by its own derivation.
-- Left out: their defaults for new installs, the driver profile's new name, mimalloc and the
-  Agility SDK 1.621 with its shader model 6.10 variants (each needs a download the owner has not
-  approved), fat LTO, their documents.
+- Left out: their defaults for new installs, the driver profile's new name, fat LTO, their
+  documents. (mimalloc and the Agility SDK 1.621 came in later, below.)
 
 Checked: **measured**. Same session, 2560x1440 output, frame generation off, the bench lap: 1.5.2
 flew it at 42.5 fps (median 22.95 ms), this merge at 47.5 fps (median 20.10 ms) on its clean lap.
@@ -48,8 +48,7 @@ From VODKA 0.5.4 (much of it larpcity/larp's work, credited in CREDITS.txt):
   touchpad swipes press the D-pad, and triggers, motors and haptics are let go on every way out of
   the program (exit, a killed process, a failed card). New in F10 and settings.ini: trigger
   strength (strong, medium, weak, off), touchpad (swipes, split, off), pad reader (built in, sdl),
-  light bar `game` (the game's colours only), key icons `auto` (PlayStation symbols when such a
-  pad is connected at the start, Xbox ones with another pad, else the keys). `sdl` (or
+  light bar `game` (the game's colours only). `sdl` (or
   `LARP_DS_SDL=1`) is the route of 1.5.2. Checked: **unit** (159 tests, 38 of them VODKA's).
   **Not tried with a pad: none was connected to the build PC.**
 - **Video memory under pressure** (cards of 8 GB): the alias pool's heaps are kept resident at
@@ -66,13 +65,43 @@ From VODKA 0.5.4 (much of it larpcity/larp's work, credited in CREDITS.txt):
   write-only unlock, a table kept alive, an entry dropped outside its lock.
 - Not taken: VODKA's deferred lists, sharded heap feed and DXIL optimiser (each a rewrite of code
   we changed ourselves; its fast-math default has cost VODKA three picture bugs by its own
-  changelog), live prompt switching between pad and keys, its launcher, XeSS, the mods folder.
+  changelog), its launcher, XeSS, the mods folder.
 
 Checked, the whole of 1.6.0 (exe `B69674C3`): **measured**, two valid laps at 47.7 and 49.2 fps
 (medians 19.63 and 19.33 ms, 1 % low 26.6 and 29.3 fps) against 42.5 for 1.5.2 in the same
 session. One cost seen in the log: the overlap limit makes the alias pool's heap 1,275 MB where it
 was 582 MB (2560x1440 output). On a card short of memory `LARP_ALIAS_OVERLAP_LIMIT=0` gives the
 693 MB back, and the halos with them.
+
+Added the same evening on the owner's word (exe `0500A37F`):
+
+- **Button pictures follow the device used last** (VODKA 0.5.4's live icons: `larp-formats/abc.rs`,
+  `gfx.rs`, `larp-game/prompts.rs`, `prompts/hook.rs`). Keys after the keyboard or mouse,
+  PlayStation symbols after a DualSense or DualShock 4, the game's Xbox pictures after another
+  pad; prompts already on screen change too. Until anything is used: by the pads connected at
+  the start. A pad counts when it moves (a button, or a stick or trigger gone 0.15), so a device
+  resting off centre does not turn the pictures. `LARP_PROMPTS=keys`, `playstation` or `xbox`
+  holds one look. Checked: **unit**, and the log of a start ("the icon movie carries every look").
+  **Not seen switching in the game.**
+- **The manual icon choice is gone**: F10 > Button icons, `key_icons` in settings.ini and
+  `LARP_KEY_ICONS` no longer exist; a `key_icons` line left in settings.ini is passed over.
+- **mimalloc** (Microsoft's allocator, MIT) in place of the system heap for the program's own
+  memory and the game's default heap, as GIMZZY 4.5.2 and VODKA have it.
+- **Agility SDK 1.621** (`bin\D3D12`, Microsoft's files as GIMZZY 4.5.2's package ships them) and
+  six replacement shaders compiled at shader model 6.10 (`bin\shader-replace\6_10`, GIMZZY's
+  compiled files; this source cannot compile them without dxc 1.10). The newer runtime makes the
+  first start build every shader pipeline again.
+
+Checked: **measured**. Two valid laps at 50.4 and 49.2 fps (medians 18.90 and 19.55 ms, 1 % low 30.6
+and 30.3 fps, 88 and 101 frames over 33.3 ms) against 47.7 and 49.2 before these four (1 % low 26.6
+and 29.3, 423 and 163 such frames): the average is the same within the laps, the long frames are
+fewer on these two laps. Which of the four does that was not separated.
+
+Sharper distance was asked for the same evening. What the owner played was a 2560x1440 output
+with DLSS performance: 1280x720 inside, stretched to a 3840x2160 screen by the display. Measured
+with this code: the screen's own 3840x2160 (1920x1088 inside, 2.25 times the pixels) flies the lap
+at 41.0 fps against 47.7 to 49.2 (PERFORMANCE.md). No code change makes 720p inside as sharp or as
+steady in the distance; the choice is in the start menu (resolution) and F10 (upscaler mode).
 
 The entries below are exe `50FA0927`, 1.5.2.
 

@@ -142,7 +142,7 @@ of it has been seen in game, and no frame rate was measured for it.
 - `crates/larp-game/src/settings.rs`: frame-rate cap 45.
 - `bin/launch.ps1`: options.ini frame_rate 45, 90, 120, 144 accepted.
 
-## After 1.5.2 (exe B69674C3, names itself 1.6.0, unreleased)
+## After 1.5.2 (exe 0500A37F, names itself 1.6.0, unreleased)
 
 From GIMZZY 4.5.2, merged three-way against the 4.0.4 base (154 files; ours kept where both had
 the same thing: the storage readers, `cardbusy.rs`, `pipeline/fill.rs`, `pipeline/make/popin.rs`):
@@ -165,11 +165,22 @@ From VODKA 0.5.4, by hand:
   pads alone unless `LARP_DS_SDL=1`. `kernel.rs`, `d3d12x.rs`: the release on exit paths.
   `Cargo.toml`: two windows-sys features (already on disk).
 - `crates/larp-game/src/settings.rs`, `crates/larp-hle/src/settings.rs`: `ds_trigger_strength`,
-  `ds_touchpad`, `ds_reader`, light bar `game`, key icons `auto`.
+  `ds_touchpad`, `ds_reader`, light bar `game`; `key_icons` removed (the pictures follow the device).
 - `crates/larp-gpu/src/poolheap.rs` (residency, overlap limit), `streamline.rs`, `skodar.rs`
   (warning 39), `pipeline/make.rs` (memory guard), `staging.rs` (spare arenas), `pipeline.rs`,
   `wcheap.rs`, `descriptor/host.rs`, `shadow.rs`, `build.rs`.
 - `apps/larp/src/run.rs`: the display kept awake.
 
-Switches added: `LARP_DS_SDL`, `LARP_DS_TRIGGER_STRENGTH`, `LARP_DS_TOUCHPAD`,
+Added the same evening (exe 0500A37F):
+
+- `crates/larp-formats/src/abc.rs` (new), `gfx.rs`, `crates/larp-game/src/prompts.rs`,
+  `prompts/hook.rs`, `prompts/playstation.rs`: as VODKA 0.5.4 has them (live icon classes).
+- `crates/larp-hle/src/modules/gameinput.rs`: `LastInput`, `MovedPads`, `note_pads`;
+  `crates/larp-hle/src/mouselook.rs`: the mouse's note. `apps/larp/src/run.rs`: the pick and
+  `LARP_PROMPTS`. `crates/larp-hle/src/settings.rs`, `settings/file.rs`,
+  `crates/larp-game/src/settings.rs`: `key_icons` out.
+- `Cargo.toml`, `Cargo.lock`, `crates/larp-gpu/Cargo.toml`, `crates/larp-gpu/src/heaptrack.rs`: mimalloc 0.1.52.
+- `apps/larp/src/agility.rs`: SDK version 621; `bin/D3D12/*.dll` 1.621; `bin/shader-replace/6_10/` (six files).
+
+Switches added: `LARP_PROMPTS`, `LARP_DS_SDL`, `LARP_DS_TRIGGER_STRENGTH`, `LARP_DS_TOUCHPAD`,
 `LARP_RESIDENCY_ALIAS_POOL`, `LARP_ALIAS_OVERLAP_LIMIT`, `LARP_COMPILE_MEMORY_GUARD`, `LARP_KEEP_AWAKE`.

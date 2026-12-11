@@ -4,6 +4,7 @@ In the source:
 - D3D12 Memory Allocator: crates/larp-gpu/d3d12ma/LICENSE.txt and NOTICES.txt
 - NVIDIA Image Scaling: crates/larp-gpu/src/nis/LICENSE.txt
 - Rust crates listed in Cargo.lock, under their own licenses
+- mimalloc (Microsoft, MIT), built into larp.exe through the mimalloc crate
 
 Beside the program in packaged builds:
 - NVIDIA Streamline, DLSS and Reflex: bin/streamline/*license.txt

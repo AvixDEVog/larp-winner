@@ -777,7 +777,8 @@ impl Hub {
             stats::poll_host(wait, typed.elapsed());
             (pads, keys)
         };
-        playstation_pads(&mut pads);
+        let sony = playstation_pads(&mut pads);
+        note_pads(&pads, sony);
         stats::host_pads(&pads, now());
         #[cfg(feature = "diagnostics")]
         let keys = record_keys(keys);
@@ -840,6 +841,11 @@ impl State {
             None if HOST_PAD_USED.load(Ordering::Relaxed) => PadState::default(),
             None => fallback(&keys),
         };
+        // A key held, or a key or mouse button bound to the pad: the keyboard and mouse were
+        // used last (after the pads' note of this poll, so a held key wins a nudged pad).
+        if !keys.is_empty() || typed.pressed() {
+            note_input(LastInput::KeyboardMouse);
+        }
         // LarpCity v1.3.0: a press and release both between two reads of the title (a
         // quick tap at a low frame rate) stays down until one read has seen it.
         let typed = self.taps.poll(typed, true, now);
@@ -1381,16 +1387,111 @@ pub fn xinput_pad_connected() -> bool {
     })
 }
 
-/// `key_icons = auto`: the button pictures for the pads connected now, as
-/// `larp_game::prompts::hook::set_icons` takes them: PlayStation symbols (2) with a PlayStation
-/// pad listed, the title's own Xbox ones (0) with another pad, else the keys (1).
-pub fn icons_for_pads() -> u8 {
-    if playstation_pad_listed() {
-        2
-    } else if xinput_pad_connected() {
-        0
-    } else {
-        1
+/// The kind of device the player used last, for the button pictures that follow it
+/// (`larp_game::prompts::hook::Pick`; as VODKA 0.5.4).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LastInput {
+    /// A key, a mouse button or wheel, or a deliberate move of the mouse.
+    KeyboardMouse,
+    /// An Xbox or other host pad.
+    Pad,
+    /// A DualSense, DualSense Edge or DualShock 4.
+    PlayStationPad,
+}
+
+/// [`LastInput`] as a number; 0 until any input is seen.
+static LAST_INPUT: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+
+pub(crate) fn note_input(input: LastInput) {
+    let code = match input {
+        LastInput::KeyboardMouse => 1,
+        LastInput::Pad => 2,
+        LastInput::PlayStationPad => 3,
+    };
+    LAST_INPUT.store(code, Ordering::Relaxed);
+}
+
+/// The kind of device the player used last; `None` until any input is seen.
+pub fn last_input() -> Option<LastInput> {
+    match LAST_INPUT.load(Ordering::Relaxed) {
+        1 => Some(LastInput::KeyboardMouse),
+        2 => Some(LastInput::Pad),
+        3 => Some(LastInput::PlayStationPad),
+        _ => None,
+    }
+}
+
+/// Which pads moved since they last counted, by [`ActivePad`]'s rule (a button changed, or a
+/// stick or trigger gone [`PAD_MOVE`] from where it was): a pad that only rests off centre is
+/// never the device used last. `sony` marks the slots of PlayStation pads.
+#[derive(Default)]
+struct MovedPads {
+    seen: [Option<PadState>; PADS],
+}
+
+impl MovedPads {
+    /// The kind of pad that moved in this poll, a PlayStation pad before another.
+    fn poll(&mut self, pads: &[Option<PadState>; PADS], sony: &[bool; PADS]) -> Option<LastInput> {
+        let mut moved = None;
+        for (slot, pad) in pads.iter().enumerate() {
+            match (pad, self.seen[slot]) {
+                (Some(now), Some(then)) if ActivePad::moved(now, &then) => {
+                    self.seen[slot] = Some(*now);
+                    if sony[slot] {
+                        moved = Some(LastInput::PlayStationPad);
+                    } else {
+                        moved.get_or_insert(LastInput::Pad);
+                    }
+                }
+                (Some(_), Some(_)) => {}
+                (now, _) => self.seen[slot] = *now,
+            }
+        }
+        moved
+    }
+}
+
+#[cfg(test)]
+mod moved_pads_tests {
+    use super::{LastInput, MovedPads, PADS, PadState};
+
+    #[test]
+    fn a_pad_counts_when_it_moves_and_a_playstation_pad_before_another() {
+        let mut moved = MovedPads::default();
+        let resting = PadState { left_x: 0.6, ..PadState::default() };
+        let mut pads = [None; PADS];
+        pads[0] = Some(resting);
+        pads[1] = Some(PadState::default());
+        let sony = { let mut s = [false; PADS]; s[1] = true; s };
+        // First seen, then only resting off centre: never the device used last.
+        assert_eq!(moved.poll(&pads, &sony), None);
+        assert_eq!(moved.poll(&pads, &sony), None);
+        // A button on the other pad; then both at once: the PlayStation pad is named.
+        pads[0] = Some(PadState { buttons: 1, ..resting });
+        assert_eq!(moved.poll(&pads, &sony), Some(LastInput::Pad));
+        pads[0] = Some(resting);
+        pads[1] = Some(PadState { right_trigger: 0.5, ..PadState::default() });
+        assert_eq!(moved.poll(&pads, &sony), Some(LastInput::PlayStationPad));
+        // Held where it is: nothing new.
+        assert_eq!(moved.poll(&pads, &sony), None);
+        // A pad that went away and came back is seen first, not counted.
+        pads[1] = None;
+        assert_eq!(moved.poll(&pads, &sony), None);
+        pads[1] = Some(PadState { buttons: 2, ..PadState::default() });
+        assert_eq!(moved.poll(&pads, &sony), None);
+    }
+}
+
+/// Notes the pad moved in this poll as the device used last. A PlayStation pad is one of the
+/// HID reader's (`sony`), or any pad while SDL has a PlayStation pad connected
+/// (`LARP_DS_SDL=1`: SDL's slots do not say which is which).
+fn note_pads(pads: &[Option<PadState>; PADS], mut sony: [bool; PADS]) {
+    static MOVED: LazyLock<Mutex<MovedPads>> = LazyLock::new(Mutex::default);
+    if !playstation::hid_owns() && playstation::present() {
+        sony = [true; PADS];
+    }
+    if let Some(kind) = lock(&MOVED).poll(pads, &sony) {
+        note_input(kind);
     }
 }
 
@@ -1400,10 +1501,12 @@ static PS_IDS: Mutex<Vec<u64>> = Mutex::new(Vec::new());
 
 /// PlayStation pads read over HID (USB and Bluetooth, no SDL3 needed; VODKA 0.5.4's reader)
 /// take the host slots the source left empty, oldest connection first: [`one_pad`] then
-/// treats them as any other host pad. Not while SDL has them (`LARP_DS_SDL=1`).
-fn playstation_pads(pads: &mut [Option<PadState>; PADS]) {
+/// treats them as any other host pad. Not while SDL has them (`LARP_DS_SDL=1`). Says which
+/// slots it filled.
+fn playstation_pads(pads: &mut [Option<PadState>; PADS]) -> [bool; PADS] {
+    let mut theirs = [false; PADS];
     if !playstation::hid_owns() {
-        return;
+        return theirs;
     }
     static FOUND: Mutex<Vec<(u64, PadState)>> = Mutex::new(Vec::new());
     let mut found = lock(&FOUND);
@@ -1416,7 +1519,9 @@ fn playstation_pads(pads: &mut [Option<PadState>; PADS]) {
             break;
         };
         pads[slot] = Some(state);
+        theirs[slot] = true;
     }
+    theirs
 }
 
 extern "system" fn set_rumble(this: *const Device, params: *const [f32; 4]) {

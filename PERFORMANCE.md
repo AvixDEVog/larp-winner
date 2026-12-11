@@ -173,6 +173,8 @@ The merged exe ran with `LARP_F16_NATIVE=1` (GIMZZY 4.5.2's package has it on).
 | `20261210-204029-v160-lap` | `89F3AD99` (merge) | polluted (one respawn) | 48.0 | 19.84 | 35.12 | 28.5 |
 | `20261210-210252-v160-vodka` | `B69674C3` (1.6.0, with VODKA's parts) | valid | 47.7 | 19.63 | 37.65 | 26.6 |
 | `20261210-210930-v160-vodka2` | `B69674C3` (1.6.0, with VODKA's parts) | valid | 49.2 | 19.33 | 34.14 | 29.3 |
+| `20261210-214153-v161-compile` | `0500A37F` (1.6.0, mimalloc, SDK 1.621, live icons) | valid | 50.4 | 18.90 | 32.67 | 30.6 |
+| `20261210-215405-v161-lap` | `0500A37F` (1.6.0, mimalloc, SDK 1.621, live icons) | valid | 49.2 | 19.55 | 33.02 | 30.3 |
 
 - The first 45 s of the lap (the dense stretch): 39.1 fps for 1.5.2; 44.4 and 41.6 for the merge;
   43.5 and 45.3 for 1.6.0.
@@ -189,6 +191,24 @@ The merged exe ran with `LARP_F16_NATIVE=1` (GIMZZY 4.5.2's package has it on).
   two starts after the new compile (0.8 s for 1.5.2), on the loading screen. The two starts after
   those had no frame over 1.3 s.
 - The first start compiled every shader again: 22 minutes.
+
+### Sharper distance: what a larger render size costs (10 Dec 2026, exe B69674C3)
+
+The owner's play session ran a 2560x1440 output with DLSS performance on a 3840x2160 screen:
+1280x720 inside, and the display stretches the result. Asked for: a sharper, steadier distance.
+
+| Run | Output | Inside | fps | median ms | p99 ms | 1 % low | Card busy |
+|---|---|---|---|---|---|---|---|
+| `20261210-210252-v160-vodka`, `-210930-v160-vodka2` | 2560x1440 | 1280x720 | 47.7, 49.2 | 19.63, 19.33 | 37.65, 34.14 | 26.6, 29.3 | 92, 93 % |
+| `20261210-212004-v160-4k-perf` | 3840x2160 | 1920x1088 | 41.0 | 24.25 | 42.56 | 23.5 | 99 % |
+
+- 2.25 times the pixels inside for 7 to 8 fps of 48 (one lap; frame generation off).
+- Not measured: 2560x1440 with DLSS quality (1712x960 inside) or balanced, which lie between.
+- Since 1.6.0 the game's own texture bias for the upscaler is applied (it was dropped before), so
+  distant textures are sharper at any of these sizes; whether that adds shimmer at 720p inside
+  has not been looked at.
+- The speckle filter is on in the owner's settings: it removes lone bright dots, which is what
+  far lights and glints are. A candidate for flicker in the distance; F10 turns it off in play.
 
 ### An adaptive render size was built and taken out the same day (10 Dec 2026, exe 23F8CC6A)
 
@@ -260,14 +280,16 @@ Rules for reporting:
 
 ## Needs manual play testing right now
 
-- Exe `B69674C3` (1.6.0), with a DualSense or DualShock 4, over USB and over Bluetooth: do the
+- Exe `0500A37F`: do the button pictures change when you go from the pad to the keyboard and
+  back, in prompts already on screen and in the menus; do they ever change by themselves.
+- Exe `0500A37F` (1.6.0), with a DualSense or DualShock 4, over USB and over Bluetooth: do the
   sticks and buttons work at all; trigger effects (weapons, the vehicle notch); rumble; the light
   bar (magenta at rest, the game's colours over it); touchpad swipes as D-pad; do the triggers
   let go when the game closes. If the pad does nothing: F10 > PlayStation pad reader > sdl, or
   `LARP_DS_SDL=1` in `bin\extra-env.txt`. None of this was tried on a pad.
-- Exe `B69674C3`: shadows, texture sharpness under DLSS, ghosting on fast turns and with frame
+- Exe `0500A37F`: shadows, texture sharpness under DLSS, ghosting on fast turns and with frame
   generation, cutscene and phone call sound (all from GIMZZY 4.5.2's changes, measured for speed only).
-- Exe `B69674C3` on a card of 8 GB: halos at water edges, and frame generation staying on when
+- Exe `0500A37F` on a card of 8 GB: halos at water edges, and frame generation staying on when
   video memory is full.
 - Exe `55DA99BC` (1.5.0) is `893B8013` with the build's name changed; the list below applies to it.
 - The start menu's new default (the screen's own resolution): is the picture sharper, and what

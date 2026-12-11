@@ -277,20 +277,20 @@ pub fn run(
     Ok(())
 }
 
-/// `LARP_KEYBOARD=1`: mouse look, and keyboard and mouse pictures in place of
-/// the title's gamepad button prompts (both ported from Darner).
+/// The button pictures follow the device used last (VODKA 0.5.4's live icons): the keys of
+/// bindings.ini (or the older `LARP_KEYBOARD=1` table) after a key or the mouse, PlayStation
+/// symbols after a DualSense or DualShock 4, the title's own Xbox pictures after another pad.
+/// Until anything is used: by the pads connected at the start. `LARP_PROMPTS=keys`,
+/// `playstation` or `xbox` holds one look. Also the older mouse look (ported from Darner).
 fn keyboard_and_mouse(hash: &str, image: &larp_loader::LoadedImage) {
     use larp_core::pad::{PadControl, fallback_key};
-    use larp_game::prompts;
+    use larp_game::prompts::{self, Style};
+    use larp_hle::modules::gameinput::{self, LastInput};
     // GIMZZY: the keyboard bindings of bindings.ini (the newer path), else the older LARP_KEYBOARD=1 one.
-    let bound = larp_hle::modules::gameinput::mnk::prompt_keys();
-    let playstation = prompts::hook::playstation_wanted();
-    if bound.is_none() && !larp_hle::modules::mouselook::enabled() && !playstation {
-        return;
-    }
+    let bound = gameinput::mnk::prompt_keys();
     // The one executable whose offsets these are.
     if !hash.eq_ignore_ascii_case("b99f876b74d4a77f03af5f878223b27bd647b5c35a79d5decd9f716504239e93") {
-        println!("mouse          not this build of the title: no mouse look or key prompts");
+        println!("prompts        not this build of the title: its own button pictures, no mouse look");
         return;
     }
     // The keys of the stand-in pad, with the mouse's buttons first where they do the same.
@@ -311,11 +311,47 @@ fn keyboard_and_mouse(hash: &str, image: &larp_loader::LoadedImage) {
     let offsets = prompts::HookOffsets {
         movie_address_builder: prompts::PointerOffset(0x62f_3388),
         string_assign: prompts::CodeOffset(0xeb_ba60),
+        // `ApplicationDomain.getDefinition` (VODKA 0.5.4's offset for this build).
+        class_lookup: prompts::CodeOffset(0x58f_2b90),
+        // push rsi; push rdi; push rbx; sub rsp, 0x60
+        class_lookup_entry: &[0x56, 0x57, 0x53, 0x48, 0x83, 0xEC, 0x60],
     };
-    // SAFETY: the executable's hash matched, imports are bound and no title thread runs yet.
-    match unsafe { prompts::hook::install(image, offsets, if playstation { prompts::Style::PlayStation } else { prompts::Style::KeyCaps }) } {
-        Ok(()) => println!("prompts        keyboard and mouse: hook placed"),
-        Err(refused) => println!("prompts        gamepad pictures: {refused}"),
+    let held = std::env::var("LARP_PROMPTS").ok().map(|v| v.trim().to_ascii_lowercase());
+    let held: Option<Option<Style>> = match held.as_deref() {
+        Some("keys" | "keycaps" | "keyboard" | "kb") => Some(Some(Style::KeyCaps)),
+        Some("playstation" | "ps" | "dualsense") => Some(Some(Style::PlayStation)),
+        Some("xbox" | "off" | "0" | "none") => Some(None),
+        _ => None,
+    };
+    let (styles, pick, said): (Vec<Style>, prompts::hook::Pick, &str) = match held {
+        Some(None) => {
+            println!("prompts        the title's own Xbox pictures (LARP_PROMPTS)");
+            (Vec::new(), Box::new(|| None), "")
+        }
+        Some(Some(style)) => (vec![style], Box::new(move || Some(style)), "one look held (LARP_PROMPTS)"),
+        None => {
+            let at_start = if gameinput::playstation_pad_listed() {
+                Some(Style::PlayStation)
+            } else if gameinput::xinput_pad_connected() {
+                None
+            } else {
+                Some(Style::KeyCaps)
+            };
+            let pick: prompts::hook::Pick = Box::new(move || match gameinput::last_input() {
+                None => at_start,
+                Some(LastInput::KeyboardMouse) => Some(Style::KeyCaps),
+                Some(LastInput::PlayStationPad) => Some(Style::PlayStation),
+                Some(LastInput::Pad) => None,
+            });
+            (vec![Style::KeyCaps, Style::PlayStation], pick, "they follow the device used last (keys, PlayStation, Xbox)")
+        }
+    };
+    if !styles.is_empty() {
+        // SAFETY: the executable's hash matched, imports are bound and no title thread runs yet.
+        match unsafe { prompts::hook::install(image, offsets, styles, pick) } {
+            Ok(()) => println!("prompts        button pictures: {said}; hook placed"),
+            Err(refused) => println!("prompts        button pictures: {refused}"),
+        }
     }
     // (The older mouse look only where it was asked for; the bindings' own look is `larp_hle::mouselook`.)
     if bound.is_none() && larp_hle::modules::mouselook::enabled() {

@@ -42,7 +42,7 @@
 
 #![cfg_attr(feature = "diagnostics", allow(dead_code))]
 
-use std::alloc::{GlobalAlloc, Layout, System};
+use std::alloc::{GlobalAlloc, Layout};
 use std::cell::Cell;
 use std::sync::atomic::{AtomicI64, AtomicU8, AtomicU32, AtomicU64, AtomicUsize, Ordering::Relaxed};
 use std::time::Instant;
@@ -294,20 +294,25 @@ fn freed(at: *mut u8, size: usize) {
     }
 }
 
-/// The release build's allocator: `System`, counted when the switch is on.
+/// The release build's allocator: mimalloc, counted when the switch is on.
 pub(crate) struct Tracked;
+
+/// What the counted allocator hands the work to: mimalloc (as GIMZZY 4.5.2 and VODKA), whose
+/// per-thread heaps keep the translation workers and recording threads from queueing on the
+/// system heap's locks. The title's default heap (`XMemAllocDefault`) comes from here too.
+static MI: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
 /// Diagnostics builds keep `crate::copystat`'s allocator.
 #[cfg(not(feature = "diagnostics"))]
 #[global_allocator]
 static TRACKED: Tracked = Tracked;
 
-// SAFETY: every call goes to `System` unchanged; counters are kept beside.
+// SAFETY: every call goes to mimalloc unchanged; counters are kept beside.
 unsafe impl GlobalAlloc for Tracked {
     #[inline]
     unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
         // SAFETY: the caller's contract, passed on.
-        let at = unsafe { System.alloc(layout) };
+        let at = unsafe { MI.alloc(layout) };
         if !at.is_null() && on() {
             made(at, layout.size());
         }
@@ -317,7 +322,7 @@ unsafe impl GlobalAlloc for Tracked {
     #[inline]
     unsafe fn alloc_zeroed(&self, layout: Layout) -> *mut u8 {
         // SAFETY: as above.
-        let at = unsafe { System.alloc_zeroed(layout) };
+        let at = unsafe { MI.alloc_zeroed(layout) };
         if !at.is_null() && on() {
             made(at, layout.size());
         }
@@ -330,13 +335,13 @@ unsafe impl GlobalAlloc for Tracked {
             freed(at, layout.size());
         }
         // SAFETY: as above.
-        unsafe { System.dealloc(at, layout) }
+        unsafe { MI.dealloc(at, layout) }
     }
 
     #[inline]
     unsafe fn realloc(&self, at: *mut u8, layout: Layout, new_size: usize) -> *mut u8 {
         // SAFETY: as above.
-        let new = unsafe { System.realloc(at, layout, new_size) };
+        let new = unsafe { MI.realloc(at, layout, new_size) };
         if !new.is_null() && on() {
             freed(at, layout.size());
             made(new, new_size);

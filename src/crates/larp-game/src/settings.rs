@@ -68,8 +68,6 @@ pub enum Target {
     TextureCache,
     /// GIMZZY: release unused system memory sooner: 0 auto, 1 off, 2 on.
     MemorySaver,
-    /// GIMZZY: keyboard key caps in place of the gamepad button pictures (0 off, 1 on).
-    KeyIcons,
     /// GIMZZY: the driving camera's re-centring: 0 title's own, 1 auto, 2 off.
     VehicleCamera,
     /// GIMZZY: a `LARP_*` switch set for this run from the file (read at start): the variable, and
@@ -111,7 +109,6 @@ impl Target {
             Target::Theme(2) => Some("70%"),
             Target::Theme(_) => Some("ice"),
             Target::FirstPerson => Some("off"),
-            Target::KeyIcons => Some("keyboard"),
             Target::Switch(_, _, shown) => Some(shown),
             Target::VehicleCamera => Some("auto"),
             Target::TextureDetail => Some("full"),
@@ -141,7 +138,6 @@ impl Target {
             | Target::Theme(_)
             | Target::TextureCache
             | Target::FirstPerson
-            | Target::KeyIcons
             | Target::VehicleCamera
             | Target::Switch(..)
             | Target::TextureDetail => false,
@@ -492,16 +488,6 @@ pub const SETTINGS: &[Setting] = &[
         choices: &[c("on", 0.0), c("auto", 1.0), c("off", 2.0)],
         when: When::Now,
         env: Some("LARP_VEHICLE_AUTO_CENTER"),
-    },
-    Setting {
-        key: "key_icons",
-        page: Page::Controls,
-        label: "Button icons",
-        about: "Which button pictures the game shows: your keys (bindings.ini), PlayStation symbols, or xbox for the game's own Xbox ones. auto looks at the start: PlayStation symbols with a PlayStation pad connected, xbox with another pad, else your keys. Switching between keyboard and PlayStation takes effect at the next start.",
-        target: Target::KeyIcons,
-        choices: &[c("keyboard", 1.0), c("playstation", 2.0), c("xbox", 0.0), c("auto", 3.0)],
-        when: When::Now,
-        env: Some("LARP_KEY_ICONS"),
     },
     Setting {
         key: "ds_triggers",

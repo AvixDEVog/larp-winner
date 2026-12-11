@@ -219,7 +219,6 @@ const GIMZZY: &[(&str, &str)] = &[
     // Off: it softens fine detail such as hair.
     ("speckle_filter", "off"),
     ("ray_tracing", "full"),
-    ("key_icons", "playstation"),
     ("desired_fps", "60"),
     ("rt_dynamic_shadows", "off"),
     ("intro_video", "off"),

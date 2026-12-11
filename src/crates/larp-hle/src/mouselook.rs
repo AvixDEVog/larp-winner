@@ -316,6 +316,11 @@ fn raw_input(lparam: isize) {
     if mouse.usFlags & MOUSE_MOVE_ABSOLUTE as u16 == 0 {
         RAW_DX.fetch_add(mouse.lLastX, Ordering::Relaxed);
         RAW_DY.fetch_add(mouse.lLastY, Ordering::Relaxed);
+        // Four counts in one packet: a bumped desk does not turn the button pictures to the
+        // keys (VODKA 0.5.4).
+        if mouse.lLastX.saturating_abs().saturating_add(mouse.lLastY.saturating_abs()) >= 4 {
+            crate::modules::gameinput::note_input(crate::modules::gameinput::LastInput::KeyboardMouse);
+        }
     }
 }
 

@@ -169,8 +169,6 @@ fn parse(s: &Setting, value: &str) -> Option<Pick> {
     if value.eq_ignore_ascii_case("default") {
         return Some(None);
     }
-    // GIMZZY: the Xbox icons were called `off` before V4.5.
-    let value = if s.key == "key_icons" && value.eq_ignore_ascii_case("off") { "xbox" } else { value };
     if let Some(i) = s
         .choices
         .iter()
@@ -221,10 +219,8 @@ fn env(s: &Setting) -> Option<(String, f64)> {
             t if t.eq_ignore_ascii_case("off") => Some(0.0),
             t => t.parse::<f64>().ok().filter(|v| (-2.0..=2.0).contains(v)),
         },
-        // GIMZZY: 3.0 wrote "on" for keyboard icons.
-        Target::KeyIcons if text.trim().eq_ignore_ascii_case("on") => Some(1.0),
         // One of the option's own values, by its text.
-        Target::Reflex | Target::RayTracing | Target::Graphics | Target::Fullscreen | Target::MfgUnlock | Target::MfgUnlocker | Target::MemorySaver | Target::Speckle | Target::Theme(_) | Target::TextureCache | Target::KeyIcons | Target::VehicleCamera | Target::FirstPerson | Target::Switch(..) => s.choices.iter().find(|c| c.text.eq_ignore_ascii_case(text.trim())).map(|c| c.value),
+        Target::Reflex | Target::RayTracing | Target::Graphics | Target::Fullscreen | Target::MfgUnlock | Target::MfgUnlocker | Target::MemorySaver | Target::Speckle | Target::Theme(_) | Target::TextureCache | Target::VehicleCamera | Target::FirstPerson | Target::Switch(..) => s.choices.iter().find(|c| c.text.eq_ignore_ascii_case(text.trim())).map(|c| c.value),
         // The same, or the variable's numbers: 0 none, 1 or 2 one picture
         // to each frame, 3 two, 4 three.
         Target::FrameGeneration => match text.trim() {
@@ -275,11 +271,6 @@ fn ours(target: Target, value: Option<f64>) {
         Target::Fullscreen => larp_gpu::ask_fullscreen(value == Some(1.0)),
         Target::MfgUnlock => larp_gpu::mfg_unlock::set(value == Some(1.0)),
         Target::MfgUnlocker => larp_gpu::mfg_unlocker::start(value.map(|v| v == 1.0)),
-        // `auto` (3): by the pads connected now (as VODKA picks its prompts at the start).
-        Target::KeyIcons => larp_game::prompts::hook::set_icons(match value.map_or(1, |v| v as u8) {
-            3 => crate::modules::gameinput::icons_for_pads(),
-            mode => mode,
-        }),
         // A switch of the layer's own variables: read by its parsers after this, at the start. A
         // default choice sets nothing, so what the launcher or `defaults` set stays.
         Target::Switch(var, values, _) => {
@@ -346,7 +337,7 @@ fn ours_status(target: Target) -> String {
     match target {
         Target::MfgUnlock => larp_gpu::mfg_unlock::status(),
         Target::MfgUnlocker => larp_gpu::mfg_unlocker::status(),
-        Target::Fullscreen | Target::MemorySaver | Target::Speckle | Target::Theme(_) | Target::TextureCache | Target::KeyIcons | Target::VehicleCamera | Target::FirstPerson | Target::Switch(..) => String::new(),
+        Target::Fullscreen | Target::MemorySaver | Target::Speckle | Target::Theme(_) | Target::TextureCache | Target::VehicleCamera | Target::FirstPerson | Target::Switch(..) => String::new(),
         Target::Reflex => larp_gpu::reflex::status(),
         Target::FrameGeneration => larp_gpu::dlssfg::status(),
         Target::Upscaler | Target::UpscalerScale => larp_gpu::dlss::status(),
@@ -694,7 +685,6 @@ unsafe fn get(block: *const u8, target: Target) -> Option<f64> {
             | Target::Theme(_)
             | Target::TextureCache
             | Target::FirstPerson
-            | Target::KeyIcons
             | Target::VehicleCamera
             | Target::Switch(..)
             | Target::TextureDetail => None,
@@ -742,7 +732,6 @@ unsafe fn put(block: *mut u8, target: Target, v: f64) {
             | Target::Theme(_)
             | Target::TextureCache
             | Target::FirstPerson
-            | Target::KeyIcons
             | Target::VehicleCamera
             | Target::Switch(..)
             | Target::TextureDetail => {}

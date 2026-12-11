@@ -96,10 +96,8 @@ not left in.
 
 ## 5. Open issues
 
-- From the 1.6.0 work, not done: mimalloc as the allocator and the Agility SDK 1.621 with shader
-  model 6.10 replacement shaders (GIMZZY 4.5.2 has both; each needs a download), VODKA's live
-  switch of button pictures between pad and keys (needs its `larp-formats` movie code), its
-  compute-queue, lock-free and one-list submit work (measured there on a 6-core CPU at 720p; this
+- From the 1.6.0 work, not done: our own compile of the six shader model 6.10 replacement
+  shaders (needs dxc 1.10; GIMZZY's compiled files are used), VODKA's compute-queue, lock-free and one-list submit work (measured there on a 6-core CPU at 720p; this
   PC is limited by the card at 1440p).
 - The dashboard test `shown_it_is_made_from_the_counters_and_hidden_it_lets_go` fails when run
   with the other tests and passes alone (a counter another test leaves set); since 1.5.2.

@@ -14,10 +14,10 @@
 //! `larp.exe`. vkd3d-proton reads neither export.
 
 /// The version of the runtime in `D3D12\` (`D3D12_SDK_VERSION` of package
-/// 1.620.2).
+/// 1.621, as GIMZZY 4.5.2 ships it; the replacement shaders' shader model 6.10 copies need it).
 #[unsafe(no_mangle)]
 #[used]
-pub static D3D12SDKVersion: u32 = 620;
+pub static D3D12SDKVersion: u32 = 621;
 
 /// A pointer to a constant string, as the export is declared in C
 /// (`const char*`).
