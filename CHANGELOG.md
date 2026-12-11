@@ -4,10 +4,11 @@ Newest first. `CHANGES-WINNER.md` has the detail of each change and how it was c
 below says how far the evidence goes: **played** (seen in real sessions on the build PC),
 **measured** (bench laps or session logs), **unit** (unit or compile tests only).
 
-## 1.6.2 (10 December 2026, not released)
+## 1.6.2 (10 December 2026)
 
 Exe `787DCD48`. Three small parts from VODKA 0.5.5 (skuza, GPL-3.0-or-later). **Compiled only: by
-the owner's word nothing was run, not the unit tests and not the game.**
+the owner's word nothing was run, not the unit tests and not the game; released so on the owner's
+word.**
 
 - **Game language**: `LARP_GAME_LANGUAGE=<locale>` in `bin\extra-env.txt` (de-DE, en-US, es-ES,
   es-MX, fr-FR, it-IT, ko-KR, pl-PL, pt-BR, pt-PT, ru-RU, zh-CN, zh-TW) answers the title's two

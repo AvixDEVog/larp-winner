@@ -1,7 +1,7 @@
 # larp-winner
 
 My own fork of larp, tuned against stutter, pop-in and black or blocky shadows. Current version:
-**1.6.1**. It started from the GIMZZY build of larp (V4.0.4) and has been developed on its own
+**1.6.2**. It started from the GIMZZY build of larp (V4.0.4) and has been developed on its own
 since: same launcher, same keys (F9 performance, F10 settings), same saves and settings folder.
 
 **No game files are in this package.** You need your own copy of the game's Xbox Series files.
@@ -21,13 +21,26 @@ screen. Later starts load them.
 Needs Windows 10/11 x64 and an NVIDIA card with a current driver.
 `README.txt` is the guide to options, keys and troubleshooting.
 
+## New in 1.6.2
+
+Three small parts from VODKA 0.5.5 (skuza). **Compiled only: none of them has been run in the game
+yet.** All are off unless set in `bin\extra-env.txt`, except the labels.
+
+- **Game language**: `LARP_GAME_LANGUAGE=es-MX` (or de-DE, en-US, es-ES, fr-FR, it-IT, ko-KR,
+  pl-PL, pt-BR, pt-PT, ru-RU, zh-CN, zh-TW) sets the game's own language, whatever Windows is set to.
+- **No compile bar**: `LARP_HIDE_PIPELINE_BANNER=1` stops drawing "Compiling pipelines" at the top;
+  the game still waits at its menu until they are made.
+- **Mouse labels**: with keyboard and mouse, prompts for the right stick show `Mouse` or an arrow
+  in place of the pad's (R) picture.
+- ReShade 6.8.0 stays in the package as in 1.6.1.
+
 ## New in 1.6.1
 
 - **ReShade 6.8.0 is in the package** (`bin\reshade\ReShade64.dll`, the official file from
   reshade.me, with its licence beside it) and loads at every start; Home opens its menu. Effect
   files are not included: put a shader pack in `bin\reshade\reshade-shaders` (`INSTALL.txt`).
   `LARP_RESHADE=0` in `bin\extra-env.txt` starts without it.
-- The program itself is the one of 1.6.0 (exe `89BF5527`; its log still says 1.6.0).
+- In 1.6.1 the program itself was the one of 1.6.0 (exe `89BF5527`).
 
 ## New in 1.6.0
 
