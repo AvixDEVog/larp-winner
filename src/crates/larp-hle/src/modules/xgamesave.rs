@@ -10,6 +10,13 @@
 //! A crash leaves the old version or the new one, never a mix; leftovers
 //! are removed on sight. Deleting a container renames it away first.
 //!
+//! Other programs read the files too: a virus scanner or the search
+//! indexer opens each blob just written, and Windows refuses to rename a
+//! folder while any file in it is open (error 5), whatever the sharing.
+//! So the renames wait for the file to be let go ([`patiently`]), and a
+//! leftover that cannot be removed yet is left for the next time instead
+//! of failing the read or the save. Every refused call is a line in the log.
+//!
 //! Names are exact: a version's `manifest` holds the container's name, its
 //! display name and the blob names (blob `i` is the file `i`), so case,
 //! characters the host forbids, reserved device names and length never
@@ -77,6 +84,72 @@ fn saves_lock() -> std::sync::MutexGuard<'static, ()> {
 
 /// `name` as a file name: letters, digits, `-` and `_` stay, every other
 /// byte becomes `%XX`. The result never contains a dot.
+/// Waits between tries of a step another program is in the way of: about
+/// a third of a second in all, then the error stands.
+const BUSY_WAITS_MS: [u64; 6] = [5, 10, 20, 40, 80, 160];
+
+/// Whether `e` is what Windows answers while another program has the file,
+/// or a file in the folder, open: access denied, sharing violation, lock
+/// violation, and "directory not empty" for a folder whose file is still
+/// being let go.
+fn busy(e: &std::io::Error) -> bool {
+    matches!(e.raw_os_error(), Some(5 | 32 | 33 | 145))
+}
+
+/// `step`, tried again after a short wait while the answer is [`busy`].
+fn patiently<T>(what: &str, path: &Path, mut step: impl FnMut() -> std::io::Result<T>) -> std::io::Result<T> {
+    let mut waited = 0;
+    for wait in BUSY_WAITS_MS {
+        match step() {
+            Err(e) if busy(&e) => {
+                std::thread::sleep(std::time::Duration::from_millis(wait));
+                waited += wait;
+            }
+            other => {
+                if waited > 0 {
+                    tracing::info!(
+                        path = %path.display(),
+                        waited_ms = waited,
+                        "game save: {what} went through once another program let the files go"
+                    );
+                }
+                return other;
+            }
+        }
+    }
+    step()
+}
+
+/// A leftover (an unfinished or older version) that could not be removed:
+/// it stays for the next look, and the newest committed version still wins.
+fn leave(path: &Path, e: &std::io::Error) {
+    tracing::debug!(path = %path.display(), %e, "game save: a leftover could not be removed yet");
+}
+
+/// What a result code of this API means, for the log.
+fn meaning(hr: HRESULT) -> &'static str {
+    match hr {
+        INVALID_CONTAINER_NAME => "the container name is not allowed",
+        NO_ACCESS => "the save folder could not be read or written (the line before says why, if Windows refused)",
+        OUT_OF_LOCAL_STORAGE => "the disk is full",
+        UPDATE_TOO_BIG => "one update is over 16 MiB",
+        QUOTA_EXCEEDED => "the saves are over their 256 MiB quota",
+        BUFFER_TOO_SMALL => "the title's buffer is too small",
+        BLOB_NOT_FOUND => "no such container or blob",
+        E_INVALIDARG => "an argument is not valid",
+        _ => "an error",
+    }
+}
+
+/// One line for a call the title is told failed, so a "couldn't save"
+/// screen has its reason in the log. Returns `hr`.
+fn refused(what: &str, container: &str, hr: HRESULT) -> HRESULT {
+    if hr != S_OK {
+        tracing::warn!(container, code = format_args!("{hr:#010x}"), "game save: {what} refused: {}", meaning(hr));
+    }
+    hr
+}
+
 fn file_name(name: &str) -> String {
     name.bytes()
         .map(|b| match b {
@@ -354,7 +427,9 @@ fn current(dir: &Path) -> std::io::Result<Option<Version>> {
         let file = entry.file_name();
         let file = file.to_string_lossy();
         if file.ends_with(".new") {
-            std::fs::remove_dir_all(entry.path())?;
+            if let Err(e) = std::fs::remove_dir_all(entry.path()) {
+                leave(&entry.path(), &e);
+            }
         } else if let Some(n) = file.strip_prefix('v').and_then(|n| n.parse::<u64>().ok()) {
             committed.push(n);
         }
@@ -364,7 +439,10 @@ fn current(dir: &Path) -> std::io::Result<Option<Version>> {
         return Ok(None);
     };
     for old in &committed[..committed.len() - 1] {
-        std::fs::remove_dir_all(dir.join(format!("v{old}")))?;
+        let old = dir.join(format!("v{old}"));
+        if let Err(e) = std::fs::remove_dir_all(&old) {
+            leave(&old, &e);
+        }
     }
     let version = dir.join(format!("v{number}"));
     let bad = || std::io::Error::new(std::io::ErrorKind::InvalidData, "bad save manifest");
@@ -407,7 +485,7 @@ fn commit(
 ) -> std::io::Result<()> {
     let staged = dir.join(format!("v{number}.new"));
     if staged.exists() {
-        std::fs::remove_dir_all(&staged)?;
+        patiently("clearing an unfinished version", &staged, || std::fs::remove_dir_all(&staged))?;
     }
     std::fs::create_dir_all(&staged)?;
     let write = |path: PathBuf, data: &[u8]| -> std::io::Result<()> {
@@ -426,8 +504,8 @@ fn commit(
     }
     let names: Vec<&str> = blobs.iter().map(|(n, _)| *n).collect();
     write(staged.join(MANIFEST), &manifest(name, display, &names))?;
-    std::fs::rename(&staged, dir.join(format!("v{number}")))?;
-    Ok(())
+    let committed = dir.join(format!("v{number}"));
+    patiently("the commit", &staged, || std::fs::rename(&staged, &committed))
 }
 
 /// The containers under a provider's root, by exact name; containers in
@@ -659,7 +737,7 @@ fn delete(root: &Path, name: &str) -> HRESULT {
     }
     let gone = dir.with_extension("gone");
     let _ = std::fs::remove_dir_all(&gone);
-    if let Err(e) = std::fs::rename(&dir, &gone) {
+    if let Err(e) = patiently("the delete", &dir, || std::fs::rename(&dir, &gone)) {
         return io_error(&dir, &e);
     }
     let _ = std::fs::remove_dir_all(&gone);
@@ -793,6 +871,10 @@ extern "system" fn initialize_async(
     } else {
         Provider::open(&saves, text(config).as_deref()).map(|p| xasync::bytes(give(p)))
     };
+    if let Err(hr) = &result {
+        tracing::warn!(saves = %saves.display(), "game save: the save folder could not be made or opened");
+        refused("opening the saves", "", *hr);
+    }
     xasync::finished_with(block, (&raw const INIT).cast(), result)
 }
 extern "system" fn initialize_result(
@@ -831,6 +913,7 @@ extern "system" fn delete_async(
         (Some(_), Some(_)) => INVALID_CONTAINER_NAME,
         _ => E_INVALIDARG,
     };
+    refused("a delete", text(name).as_deref().unwrap_or(""), hr);
     xasync::finished(block, (&raw const DELETE).cast(), hr)
 }
 extern "system" fn delete_result(_: This, block: *mut AsyncBlock) -> HRESULT {
@@ -957,6 +1040,12 @@ extern "system" fn read_async(
         Some(c) => read(c, names(blob_names, count)).map(|blobs| layout(&blobs, 0)),
         None => Err(E_INVALIDARG),
     };
+    // A container or blob that is not there is an ordinary answer (a new game).
+    if let Err(hr) = &result
+        && *hr != BLOB_NOT_FOUND
+    {
+        refused("a read", get(container).map_or("", |c| c.name.as_str()), *hr);
+    }
     xasync::finished_with(block, (&raw const READ).cast(), result)
 }
 extern "system" fn read_result(
@@ -1033,7 +1122,7 @@ extern "system" fn write_blob(
         return E_INVALIDARG;
     }
     if size > MAX_UPDATE {
-        return UPDATE_TOO_BIG;
+        return refused("a blob", &update.name, UPDATE_TOO_BIG);
     }
     let data = if size == 0 {
         Vec::new()
@@ -1058,6 +1147,7 @@ extern "system" fn delete_blob(_: This, update: *mut Update, name: *const c_char
 
 extern "system" fn submit_async(_: This, update: *const Update, block: *mut AsyncBlock) -> HRESULT {
     let hr = get(update).map_or(E_INVALIDARG, Update::submit);
+    refused("a save", get(update).map_or("", |u| u.name.as_str()), hr);
     xasync::finished(block, (&raw const SUBMIT).cast(), hr)
 }
 extern "system" fn submit_result(_: This, block: *mut AsyncBlock) -> HRESULT {
@@ -1097,3 +1187,146 @@ static VTABLE: Methods<30> = Methods([
     submit_async as *const (),         // 0xe0
     submit_result as *const (),        // 0xe8
 ]);
+
+#[cfg(test)]
+mod tests {
+    use std::os::windows::fs::OpenOptionsExt as _;
+
+    use super::*;
+
+    fn scratch(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("larp-saves-{}-{name}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    /// Another program reading a blob, as a scanner does: every sharing allowed.
+    fn scanner(path: &Path) -> std::fs::File {
+        std::fs::OpenOptions::new().read(true).share_mode(7).open(path).unwrap()
+    }
+
+    /// The cause: Windows will not rename a folder while a file in it is
+    /// open, even with every sharing allowed. The commit now waits for it.
+    #[test]
+    fn a_commit_waits_for_a_program_reading_the_new_files() {
+        let dir = scratch("commit-waits");
+        let staged = dir.join("v1.new");
+        std::fs::create_dir_all(&staged).unwrap();
+        std::fs::write(staged.join("0"), b"blob").unwrap();
+        let held = scanner(&staged.join("0"));
+        let refused = std::fs::rename(&staged, dir.join("v1")).unwrap_err();
+        assert_eq!(refused.raw_os_error(), Some(5), "the plain rename is refused while the file is open");
+        assert!(busy(&refused));
+        let closer = std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(50));
+            drop(held);
+        });
+        patiently("the commit", &staged, || std::fs::rename(&staged, dir.join("v1"))).unwrap();
+        closer.join().unwrap();
+        assert!(dir.join("v1").join("0").is_file() && !staged.exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A file that stays open is still an error, after the waits.
+    #[test]
+    fn a_file_that_stays_open_still_fails_the_commit() {
+        let dir = scratch("commit-fails");
+        let staged = dir.join("v1.new");
+        std::fs::create_dir_all(&staged).unwrap();
+        std::fs::write(staged.join("0"), b"blob").unwrap();
+        let held = scanner(&staged.join("0"));
+        let started = std::time::Instant::now();
+        let e = patiently("the commit", &staged, || std::fs::rename(&staged, dir.join("v1"))).unwrap_err();
+        assert_eq!(e.raw_os_error(), Some(5));
+        let waited = started.elapsed();
+        assert!(waited >= std::time::Duration::from_millis(300) && waited < std::time::Duration::from_secs(3), "{waited:?}");
+        drop(held);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// An error that is not "busy" is not waited on.
+    #[test]
+    fn other_errors_are_not_retried() {
+        let dir = scratch("not-busy");
+        let mut tries = 0;
+        let e = patiently("the commit", &dir, || {
+            tries += 1;
+            std::fs::rename(dir.join("missing"), dir.join("v1"))
+        });
+        assert_eq!(e.unwrap_err().kind(), std::io::ErrorKind::NotFound);
+        assert_eq!(tries, 1);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// An older version a program still holds open used to fail every read
+    /// and every save of the container until it was let go.
+    #[test]
+    fn an_old_version_held_open_does_not_fail_the_read_or_the_next_save() {
+        let dir = scratch("old-held");
+        commit(&dir, 1, "SAVE", "first", &[("data", Source::Data(b"one"))]).unwrap();
+        commit(&dir, 2, "SAVE", "second", &[("data", Source::Data(b"two"))]).unwrap();
+        // Exclusive: the old blob cannot be deleted while this is open.
+        let held = std::fs::OpenOptions::new().read(true).share_mode(0).open(dir.join("v1").join("0")).unwrap();
+        let now = current(&dir).unwrap().unwrap();
+        assert_eq!((now.number, now.display.as_str()), (2, "second"));
+        assert!(dir.join("v1").exists(), "the old version is left for later");
+        let update = Update {
+            name: "SAVE".into(),
+            dir: dir.clone(),
+            display: None,
+            changes: vec![("data".into(), Some(b"three".to_vec()))],
+        };
+        assert_eq!(update.submit(), S_OK);
+        let now = current(&dir).unwrap().unwrap();
+        assert_eq!(now.number, 3);
+        assert_eq!(std::fs::read(now.blob(0)).unwrap(), b"three");
+        drop(held);
+        current(&dir).unwrap();
+        assert!(!dir.join("v1").exists() && !dir.join("v2").exists(), "removed once it is let go");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// An unfinished version whose file is held open is cleared by the
+    /// next save once the file is let go, and does not fail the read.
+    #[test]
+    fn an_unfinished_version_held_open_does_not_fail_the_read() {
+        let dir = scratch("new-held");
+        commit(&dir, 1, "SAVE", "first", &[("data", Source::Data(b"one"))]).unwrap();
+        let torn = dir.join("v2.new");
+        std::fs::create_dir_all(&torn).unwrap();
+        std::fs::write(torn.join("0"), b"half").unwrap();
+        let held = std::fs::OpenOptions::new().read(true).share_mode(0).open(torn.join("0")).unwrap();
+        assert_eq!(current(&dir).unwrap().unwrap().number, 1);
+        let closer = std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(50));
+            drop(held);
+        });
+        commit(&dir, 2, "SAVE", "second", &[("data", Source::Data(b"two"))]).unwrap();
+        closer.join().unwrap();
+        let now = current(&dir).unwrap().unwrap();
+        assert_eq!((now.number, std::fs::read(now.blob(0)).unwrap()), (2, b"two".to_vec()));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn every_result_code_has_its_own_words() {
+        let codes = [
+            INVALID_CONTAINER_NAME,
+            NO_ACCESS,
+            OUT_OF_LOCAL_STORAGE,
+            UPDATE_TOO_BIG,
+            QUOTA_EXCEEDED,
+            BUFFER_TOO_SMALL,
+            BLOB_NOT_FOUND,
+            E_INVALIDARG,
+        ];
+        let mut words: Vec<_> = codes.iter().map(|c| meaning(*c)).collect();
+        words.sort_unstable();
+        words.dedup();
+        assert_eq!(words.len(), codes.len());
+        assert!(!words.contains(&"an error"));
+        assert_eq!(refused("a save", "SAVE", S_OK), S_OK);
+        assert_eq!(refused("a save", "SAVE", NO_ACCESS), NO_ACCESS);
+    }
+}

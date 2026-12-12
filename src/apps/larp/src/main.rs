@@ -170,7 +170,7 @@ fn main() -> Result<()> {
     );
     // A modified version says that it is one; whose work it is built on is in the notices
     // shipped beside the program.
-    tracing::info!("larp-winner 1.6.2 (10 Dec 2026): a modified build of larp; authors and changes in CREDITS.txt and CHANGES-WINNER.md");
+    tracing::info!("larp-winner 1.6.3 (11 Dec 2026): a modified build of larp; authors and changes in CREDITS.txt and CHANGES-WINNER.md");
     larp_tracy::thread_name("larp-main");
     larp_tracy::wait_for_profiler();
     let cli = Cli::parse();

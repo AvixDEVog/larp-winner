@@ -4,6 +4,23 @@ Newest first. `CHANGES-WINNER.md` has the detail of each change and how it was c
 below says how far the evidence goes: **played** (seen in real sessions on the build PC),
 **measured** (bench laps or session logs), **unit** (unit or compile tests only).
 
+## 1.6.3 (11 December 2026, not released)
+
+Exe `03C7264B`. **Unit-tested only: not run in the game.**
+
+- **"Couldn't autosave" when another program reads the save files.** A save is committed by
+  renaming a folder straight after its files are written, and Windows refuses that rename (error
+  5) while any program has one of those files open, even only for reading: a virus scanner or the
+  search indexer looking at the new files. The title then shows "Couldn't autosave". The rename
+  now waits for the file to be let go (up to about a third of a second), and an old or unfinished
+  version that cannot be removed yet is left for the next time. Before, it failed every read and
+  save of that slot until it could be removed. **Checked: unit** (six tests; the Windows
+  behaviour was measured on the build PC outside the game). Not seen in a session on the build
+  PC, whose real-time protection is off; reported by another player as a screenshot, without a log.
+- **Every refused save is in the log.** One line `game save: ... refused` with the slot and the
+  reason (folder not writable, disk full, over the 256 MiB quota, an update over 16 MiB, a name
+  not allowed). Before, only a file error from Windows was written.
+
 ## 1.6.2 (10 December 2026)
 
 Exe `787DCD48`. Three small parts from VODKA 0.5.5 (skuza, GPL-3.0-or-later). **Compiled only: by

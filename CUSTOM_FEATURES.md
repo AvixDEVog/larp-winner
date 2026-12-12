@@ -97,6 +97,13 @@ The working source repository's first commit is the V4.0.4 base as shipped. Ther
 - **ReShade loaded from `bin\reshade`** before the device, off with `LARP_RESHADE=0`: `crates/larp-gpu/src/reshade.rs`, its call at the top of `host.rs` `create()`.
 - **Own name** in the window title (`host.rs`), F10 menu (`settings/menu.rs`), panels (`overlay/perf.rs`, `overlay/dash.rs`), `overlay.rs` `RELEASE_VERSION`, the log (`apps/larp/src/main.rs`).
 
+### Saves that survive a file held open (1.6.3, unit-tested only)
+
+- `crates/larp-hle/src/modules/xgamesave.rs`: `patiently`, `busy`, `leave`, `meaning`, `refused`,
+  the three calls in `commit` and `delete`, the two clean-ups in `current()`, the warn lines in
+  `initialize_async`, `delete_async`, `read_async`, `submit_async`, `write_blob`, and the tests.
+  Keep these when outside save code is brought in.
+
 ### Taken from VODKA 0.5.5 (1.6.2, compiled only)
 
 - `LARP_GAME_LANGUAGE`: `crates/larp-hle/src/modules/kernel.rs` (`GetUserDefaultLocaleName`,

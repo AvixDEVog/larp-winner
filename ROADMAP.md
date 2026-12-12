@@ -103,6 +103,9 @@ not left in.
   most of that. Our `make.rs` differs (kept drawn pipelines), so it is a port by hand that needs
   starts of the game to check.
 - The 1.6.2 parts (game language, hidden compile bar, mouse labels) have not been run in game.
+- The 1.6.3 save change has not been run in game, and its cause is confirmed only as a Windows
+  behaviour, not in the log of the player who had the "Couldn't autosave" screen. Their
+  `play.log` would settle it: a line `game save: failed` with "Access is denied (os error 5)".
 - From the 1.6.0 work, not done: our own compile of the six shader model 6.10 replacement
   shaders (needs dxc 1.10; GIMZZY's compiled files are shipped, and stay unused until a driver
   reports shader model 6.10: not the case with driver 621.47 on the build PC), VODKA's compute-queue, lock-free and one-list submit work (measured there on a 6-core CPU at 720p; this
