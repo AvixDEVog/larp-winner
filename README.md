@@ -1,7 +1,7 @@
 # larp-winner
 
 My own fork of larp, tuned against stutter, pop-in and black or blocky shadows. Current version:
-**1.6.2**. It started from the GIMZZY build of larp (V4.0.4) and has been developed on its own
+**1.6.3**. It started from the GIMZZY build of larp (V4.0.4) and has been developed on its own
 since: same launcher, same keys (F9 performance, F10 settings), same saves and settings folder.
 
 **No game files are in this package.** You need your own copy of the game's Xbox Series files.
@@ -20,6 +20,18 @@ screen. Later starts load them.
 
 Needs Windows 10/11 x64 and an NVIDIA card with a current driver.
 `README.txt` is the guide to options, keys and troubleshooting.
+
+## New in 1.6.3
+
+A fix for saves. **Unit-tested only: it has not been run in the game yet.**
+
+- **"Couldn't autosave"**: a save could fail when another program (a virus scanner, the search
+  indexer) was reading the save files at that moment, because Windows then refuses the last step
+  of the save. That step now waits for the file to be let go, up to about a third of a second.
+  Whether this is what a given player saw is only settled by their log.
+- **The reason for a refused save is in the log** (`game save: ... refused`): folder not
+  writable, disk full, over the quota, a save too large.
+- Saves and settings are where they were; nothing is converted.
 
 ## New in 1.6.2
 

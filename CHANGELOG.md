@@ -4,9 +4,9 @@ Newest first. `CHANGES-WINNER.md` has the detail of each change and how it was c
 below says how far the evidence goes: **played** (seen in real sessions on the build PC),
 **measured** (bench laps or session logs), **unit** (unit or compile tests only).
 
-## 1.6.3 (11 December 2026, not released)
+## 1.6.3 (11 December 2026)
 
-Exe `03C7264B`. **Unit-tested only: not run in the game.**
+Exe `03C7264B`. **Unit-tested only: not run in the game; released so on the owner's word.**
 
 - **"Couldn't autosave" when another program reads the save files.** A save is committed by
   renaming a folder straight after its files are written, and Windows refuses that rename (error
